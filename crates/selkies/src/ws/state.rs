@@ -395,6 +395,9 @@ pub fn settings_changed_by(last: Option<&ClientSettings>, new: &ClientSettings) 
 /// sizes new relays, and what a layout-following reconfigure re-pushes.
 pub struct CaptureInstance {
     pub settings: CaptureSettings,
+    /// The reference depth it opened with (`CaptureSettings::video_reference_frames`), which NVENC
+    /// keeps whatever `settings` came to since.
+    pub opened_references: u32,
 }
 
 /// The table every frame reads (module docs).
