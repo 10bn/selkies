@@ -42,6 +42,15 @@ export function receiveAirPlay(data: Record<string, unknown>, send: (message: st
   window.dispatchEvent(new Event("selkies-airplay"));
 }
 
+/**
+ * A hidden controller still supplies the TV's capture. Check at the time
+ * the delayed pause would fire, including while the TV is waiting for a code.
+ */
+export function airPlayNeedsVideo(): boolean {
+  const state = window.selkiesAirPlay?.state;
+  return state === "connecting" || state === "pin" || state === "streaming";
+}
+
 /** Remove the old channel's controls immediately on disconnect. */
 export function clearAirPlay(): void {
   if (!window.selkiesAirPlay) return;

@@ -162,7 +162,7 @@ import type { DisplayLayouts, RoleVerdict } from './lib/input.ts';
 import { isRoleVerdict } from './lib/input.ts';
 import type { EncoderBackends, ServerSettingEntry } from './lib/conditional-settings.ts';
 import type { FramerateSpan } from './lib/display-refresh.ts';
-import { clearAirPlay, receiveAirPlay } from './lib/airplay.ts';
+import { airPlayNeedsVideo, clearAirPlay, receiveAirPlay } from './lib/airplay.ts';
 import type { StreamInfo, StreamSample } from './lib/stream-stats.ts';
 import type { PrintDocument } from './lib/webrtc.ts';
 import { isCursorData, isDisplayConfig } from './lib/webrtc.ts';
@@ -6377,6 +6377,7 @@ function initWebsockets(): void {
    * stream would flow to a page that drops every frame.
    */
   const pauseVideoForHiddenTab = (): void => {
+    if (airPlayNeedsVideo()) return;
     if (!websocket || websocket.readyState !== WebSocket.OPEN || !isVideoPipelineActive) return;
     websocket.send('STOP_VIDEO');
     isVideoPipelineActive = false;
@@ -6435,7 +6436,6 @@ function initWebsockets(): void {
         hiddenVideoStopTimer = setTimeout((): void => {
           hiddenVideoStopTimer = null;
           if (!document.hidden) return;
-          console.log('Tab is hidden, stopping video pipeline if active.');
           pauseVideoForHiddenTab();
         }, 250);
       }

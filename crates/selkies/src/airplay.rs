@@ -10,9 +10,14 @@
 //! cursor through that channel can lag without slowing down the display. A gap
 //! invalidates predictions only for the TV, so it waits for an IDR to resume.
 //! The wire header describes the encoded pixels even on a scaled Wayland output.
-//! Pairing lives in memory and only the requesting controller sees the challenge.
+//! Only the requesting controller sees the pairing challenge. Each receiver's
+//! verified identity outlives the connection, but permission to mirror does not.
 
+use std::fs;
+use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddrV4};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -31,6 +36,86 @@ use crate::ws::host::CaptureHandle;
 struct Target {
     label: String,
     address: SocketAddrV4,
+}
+
+/// A verified tvpipe store for one configured endpoint. The address, never
+/// the display label or an index supplied by a page, determines the file.
+/// A pairing attempt works on a private copy until the TV has verified it.
+#[derive(Clone)]
+struct ReceiverPairing {
+    file: PathBuf,
+    storage: Storage,
+    known: bool,
+}
+
+impl ReceiverPairing {
+    fn open(address: SocketAddrV4) -> io::Result<Self> {
+        let state = std::env::var_os("XDG_STATE_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_absolute())
+                    .map(|p| p.join(".local/state"))
+            })
+            .ok_or_else(|| io::Error::other("no private state directory"))?;
+        Self::load(&state.join("selkies/airplay"), address)
+    }
+
+    /// Reject shared storage and symlinks. Never treat a read error as a
+    /// request to replace an existing identity.
+    fn load(dir: &Path, address: SocketAddrV4) -> io::Result<Self> {
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
+        let private = |m: &fs::Metadata| {
+            m.uid() == nix::unistd::Uid::effective().as_raw() && m.mode() & 0o077 == 0
+        };
+        let meta = dir.symlink_metadata()?;
+        if !meta.is_dir() || !private(&meta) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let file = dir.join(format!("{}-{}.pairing", address.ip(), address.port()));
+        let mut reader = match fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&file)
+        {
+            Ok(f) => f,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                return Ok(Self {
+                    file,
+                    storage: Storage::memory(),
+                    known: false,
+                });
+            }
+            Err(e) => return Err(e),
+        };
+        let meta = reader.metadata()?;
+        if !meta.is_file() || !private(&meta) || meta.len() == 0 || meta.len() > 1024 * 1024 {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let mut text = String::new();
+        reader.read_to_string(&mut text)?;
+        let storage = Storage::memory_from(&text).map_err(|_| io::ErrorKind::InvalidData)?;
+        Ok(Self {
+            file,
+            storage,
+            known: true,
+        })
+    }
+
+    /// Only a completed pair-verify replaces the file. The library exports
+    /// its controller identity and receiver record, never the entered PIN.
+    fn save(&self) -> io::Result<()> {
+        let mut tmp = tempfile::NamedTempFile::new_in(self.file.parent().unwrap())?;
+        tmp.write_all(self.storage.export().as_bytes())?;
+        tmp.as_file().sync_all()?;
+        tmp.persist(&self.file)?;
+        Ok(())
+    }
 }
 
 /// The pending PIN sender exists only while a challenge is on the TV.
@@ -218,41 +303,86 @@ impl AirPlay {
             }
         };
         tokio::pin!(guard);
-        let prepare = async {
-            let size = tokio::time::timeout(Duration::from_secs(5), probe(source.clone()))
-                .await
-                .map_err(|_| "unavailable")??;
-            let options = Options::new()
-                .to(format!("airplay:{address}"))
-                .storage(Storage::memory())
-                .no_audio()
-                .reconnect(Duration::ZERO)
-                .h264(size.0, size.1, 60);
-            tokio::time::timeout(Duration::from_secs(90), self.pair(address, &options, reply))
-                .await
-                .map_err(|_| "failed")??;
-            Ok((size, options))
-        };
-        let (size, options) = tokio::select! {
+        let mut saved = tokio::select! {
             biased;
             _ = cancel.cancelled() => return "idle",
             state = &mut guard => return state,
-            ready = prepare => match ready {
-                Ok(pair) => pair,
-                Err(state) => return state,
+            record = tokio::task::spawn_blocking(move || ReceiverPairing::open(address)) => {
+                let Ok(Ok(saved)) = record else {
+                    log::warn!(target: "airplay", "Cannot read private AirPlay state");
+                    return "failed";
+                };
+                saved
             }
         };
-        let Ok(mut stream) = Stream::start(options) else {
-            return "failed";
-        };
-        let result = tokio::select! {
-            biased;
-            _ = cancel.cancelled() => "idle",
-            state = &mut guard => state,
-            state = forward(source.as_ref(), &mut stream, size, reply) => state,
-        };
-        let _ = tokio::task::spawn_blocking(move || stream.stop()).await;
-        result
+        let mut ask = !saved.known;
+        let mut paired_here = false;
+        loop {
+            let prepare = async {
+                let size = tokio::time::timeout(Duration::from_secs(5), probe(source.clone()))
+                    .await
+                    .map_err(|_| "unavailable")??;
+                let options = Options::new()
+                    .to(format!("airplay:{address}"))
+                    .storage(saved.storage.clone())
+                    .no_audio()
+                    .reconnect(Duration::ZERO)
+                    .h264(size.0, size.1, 60);
+                if ask {
+                    tokio::time::timeout(
+                        Duration::from_secs(90),
+                        self.pair(address, &options, reply),
+                    )
+                    .await
+                    .map_err(|_| "failed")??;
+                    let record = saved.clone();
+                    if !matches!(
+                        tokio::task::spawn_blocking(move || record.save()).await,
+                        Ok(Ok(()))
+                    ) {
+                        log::warn!(target: "airplay", "Cannot save private AirPlay state");
+                        return Err("failed");
+                    }
+                }
+                Ok((size, options))
+            };
+            let (size, options) = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return "idle",
+                state = &mut guard => return state,
+                ready = prepare => match ready {
+                    Ok(pair) => pair,
+                    Err(state) => return state,
+                }
+            };
+            paired_here |= ask;
+            let Ok(mut stream) = Stream::start(options) else {
+                return "failed";
+            };
+            let result = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => "idle",
+                state = &mut guard => state,
+                state = forward(source.as_ref(), &mut stream, size, reply) => state,
+            };
+            let _ = tokio::task::spawn_blocking(move || stream.stop()).await;
+            match result {
+                // tvpipe's H.264 input requires a new stream for a new SPS.
+                // Keep the pairing, recheck control, and probe the new size.
+                "changed" => ask = false,
+                "pairing-required" if !paired_here => {
+                    // A reset TV must verify a new identity before replacing the old one.
+                    saved.storage = Storage::memory();
+                    ask = true;
+                }
+                "pairing-required" => return "failed",
+                state => return state,
+            }
+            if cancel.is_cancelled() || !current().is_some_and(|c| Arc::ptr_eq(&c, &source)) {
+                return "idle";
+            }
+            reply(json!({"state":"connecting"}));
+        }
     }
 }
 
@@ -306,6 +436,17 @@ async fn probe(source: Arc<dyn CaptureHandle>) -> Result<(u32, u32), &'static st
     Ok(p.size)
 }
 
+/// Only an explicit refusal of the pairing warrants a PIN challenge.
+/// A sleeping or unreachable receiver keeps its verified record.
+fn pairing_required(event: &Event) -> bool {
+    let code = match event {
+        Event::Error(e) => &e.code,
+        Event::Receiver(r) => &r.code,
+        _ => return false,
+    };
+    code.as_deref() == Some("pairing-required")
+}
+
 /// Connected opens the library input. Started may arrive only after the first IDR.
 /// Discard deltas across a gap and leave the browser's bitrate and references alone.
 async fn forward(
@@ -318,14 +459,14 @@ async fn forward(
     let mut live = false;
     loop {
         tick.tick().await;
+        let events = stream.poll_events();
+        if events.iter().any(pairing_required) {
+            return "pairing-required";
+        }
         if stream.state() == SessionState::Ended || stream.elapsed() > Duration::from_secs(20) {
             return "failed";
         }
-        if stream
-            .poll_events()
-            .iter()
-            .any(|e| matches!(e, Event::Connected(_)))
-        {
+        if events.iter().any(|e| matches!(e, Event::Connected(_))) {
             break;
         }
     }
@@ -381,6 +522,77 @@ mod tests {
     use crate::ws::testkit::FakeCapture;
     use pixelflux::encoders::codec::push_video_header;
     use pixelflux::sink::Reference;
+
+    #[test]
+    fn only_a_saved_pairing_survives_reopening_the_same_receiver() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("airplay");
+        let tv: SocketAddrV4 = "192.168.10.2:7000".parse().unwrap();
+        let first = ReceiverPairing::load(&dir, tv).unwrap();
+        assert!(!first.known);
+        assert_eq!(dir.metadata().unwrap().mode() & 0o777, 0o700);
+        // Use the public storage API to exercise export without a TV or secrets.
+        first.storage.set_tv_lag("Room", Some(12)).unwrap();
+        assert!(!ReceiverPairing::load(&dir, tv).unwrap().known);
+        first.save().unwrap();
+        assert_eq!(first.file.metadata().unwrap().mode() & 0o777, 0o600);
+        drop(first);
+
+        let next = ReceiverPairing::load(&dir, tv).unwrap();
+        assert!(next.known);
+        assert_eq!(next.storage.tv_lags().unwrap()["Room"], 12);
+        for other in ["192.168.10.3:7000", "192.168.10.2:7001"] {
+            assert!(
+                !ReceiverPairing::load(&dir, other.parse().unwrap())
+                    .unwrap()
+                    .known
+            );
+        }
+        next.storage.set_tv_lag("Room", Some(25)).unwrap();
+        let reload = || {
+            ReceiverPairing::load(&dir, tv)
+                .unwrap()
+                .storage
+                .tv_lags()
+                .unwrap()["Room"]
+        };
+        assert_eq!(
+            reload(),
+            12,
+            "an abandoned challenge keeps the verified record"
+        );
+        next.save().unwrap();
+        assert_eq!(reload(), 25);
+    }
+
+    #[test]
+    fn shared_or_redirected_pairing_storage_is_refused() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("airplay");
+        let load = || ReceiverPairing::load(&dir, "192.168.1.1:7000".parse().unwrap());
+        let record = load().unwrap();
+        let other = home.path().join("elsewhere");
+        fs::write(&other, "unchanged").unwrap();
+        symlink(&other, &record.file).unwrap();
+        assert!(load().is_err());
+        assert_eq!(fs::read_to_string(other).unwrap(), "unchanged");
+        fs::remove_file(&record.file).unwrap();
+        record.save().unwrap();
+        fs::set_permissions(&record.file, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(load().is_err());
+        fs::remove_file(&record.file).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(load().is_err());
+    }
+
+    #[test]
+    fn only_an_explicit_pairing_refusal_triggers_a_fresh_challenge() {
+        let error = |code| Event::Error((&tvpipe::Error::auth("test").with_code(code)).into());
+        assert!(pairing_required(&error("pairing-required")));
+        assert!(!pairing_required(&error("connection-refused")));
+        assert!(!pairing_required(&Event::Keyframe));
+    }
 
     #[test]
     fn only_configured_private_receivers_appear_and_the_page_sees_only_names() {

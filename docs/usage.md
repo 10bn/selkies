@@ -110,10 +110,21 @@ Only enable it on a trusted, authenticated deployment with a secure connection t
    video and a single stripe. The same encoded frames go to the browser and
    the TV, so choose a resolution the receiver supports.
 2. Open **AirPlay** in the dashboard and select the receiver. Confirm the
-   code shown on that TV. Each new session pairs again. Receivers that
-   require a fixed password are unsupported.
-3. Choose **Stop** to disconnect. Closing the controlling page, losing
-   control, or changing the captured resolution also ends the session.
+   code shown on the TV the first time. Select the same TV to use it again,
+   even after restarting Selkies. A TV that rejects the saved pairing prompts
+   for a new code. Receivers that require a fixed password are unsupported.
+3. Choose **Stop** to disconnect. Closing the controlling page or losing
+   control ends the session. Switching tabs keeps the mirror running.
+   A size change on the same live capture reopens
+   the video stream with the new dimensions and the existing pairing.
+
+All full controllers of this desktop can use the paired receiver. Selkies
+stores tvpipe credentials for each configured IP address and port in a
+private directory under `$XDG_STATE_HOME/selkies/airplay` (by default
+`~/.local/state/selkies/airplay`). It never saves the TV code. To forget a
+receiver, stop mirroring and remove its `<IPv4>-<port>.pairing` file from
+that directory. Keep this directory private to the service account and
+outside any shared file tree.
 
 The server sends the entire primary screen, including other applications on
 that display. Sound stays with the browser. The browser does not need to

@@ -83,6 +83,7 @@
  * @module
  */
 
+import { airPlayNeedsVideo } from "./lib/airplay.ts";
 import { WebRTCClient } from "./lib/webrtc.ts";
 import { WebRTCSignaling } from "./lib/signaling.ts";
 import { Input, slotPlayerIndex } from "./lib/input.ts";
@@ -1009,7 +1010,7 @@ export default function webrtc(): {initialize: () => void, cleanup: () => void} 
 			if (hiddenVideoPauseTimer === null) {
 				hiddenVideoPauseTimer = setTimeout((): void => {
 					hiddenVideoPauseTimer = null;
-					if (!document.hidden || videoPausedForHiddenTab || !webrtc) return;
+					if (!document.hidden || videoPausedForHiddenTab || !webrtc || airPlayNeedsVideo()) return;
 					// A feed the user stopped from the dashboard must not be resurrected on show.
 					if (!isVideoPipelineActive) return;
 					videoPausedForHiddenTab = true;
