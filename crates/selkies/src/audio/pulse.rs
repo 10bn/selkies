@@ -240,12 +240,15 @@ impl ControlBackend for PulseBackend {
 }
 
 /// One bounded mainloop iteration (`prepare` → `poll` → `dispatch`); false when a stage failed.
-fn pump(ml: &mut Mainloop, timeout_us: u64) -> bool {
+pub(super) fn pump(ml: &mut Mainloop, timeout_us: u64) -> bool {
     ml.prepare(Some(MicroSeconds(timeout_us))).is_ok() && ml.poll().is_ok() && ml.dispatch().is_ok()
 }
 
 /// Connect a fresh mainloop and context, pumping until the context is ready or the deadline.
-fn open(client_name: &str, connect_timeout: Duration) -> Result<(Mainloop, Context), String> {
+pub(super) fn open(
+    client_name: &str,
+    connect_timeout: Duration,
+) -> Result<(Mainloop, Context), String> {
     let mut ml = Mainloop::new().ok_or("pa_mainloop_new() failed")?;
     let mut ctx = Context::new(&ml, client_name).ok_or("pa_context_new() failed")?;
     ctx.connect(None, CtxFlags::NOFLAGS, None)

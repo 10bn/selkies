@@ -134,9 +134,16 @@ receiver, stop mirroring and remove its `<IPv4>-<port>.pairing` file from
 that directory. Keep this directory private to the service account and
 outside any shared file tree.
 
-The server sends the entire primary screen, including other applications on
-that display. Sound stays with the browser. The browser does not need to
-support AirPlay. Both WebSockets and WebRTC carry the controls.
+The TV receives the entire primary display and the desktop's system audio,
+including other applications. With server audio enabled, Selkies sends stereo
+from the configured playback monitor (default `output.monitor`) at 44.1 kHz.
+The dashboard reports system audio once audio frames flow. If the receiver
+or monitor has no audio available, the screen can still be mirrored. Setting
+`SELKIES_AUDIO_ENABLED=false` disables sound for the TV and browsers.
+
+The browser's audio toggle affects only that browser. Turn it off to avoid
+hearing the same audio twice. The TV keeps playing when you close the tab.
+The browser needs no AirPlay support. Both WebSockets and WebRTC carry the controls.
 
 ## Session Sharing
 

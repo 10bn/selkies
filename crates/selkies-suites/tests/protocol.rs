@@ -412,13 +412,16 @@ async fn a_viewer_drives_only_the_gamepad_slot_its_connection_carries() {
 async fn airplay_names_reach_only_the_controller_and_start_requires_a_display() {
     let server = server::launch("airplay")
         .env("SELKIES_AIRPLAY_TARGETS", "Studio=192.168.10.11:7000")
+        .env("SELKIES_AUDIO_ENABLED", "true")
+        .env("SELKIES_AUDIO_DEVICE_NAME", "output.monitor")
         .start()
         .await;
     let page = Client::connect(&server, "").await;
     let viewer = Client::connect(&server, "?role=viewer").await;
     let airplay = |m: &str| m.contains(r#""type":"airplay""#);
     let menu = page.text(0, Duration::from_secs(5), airplay).await.unwrap();
-    let expected = json!({"type":"airplay","data":{"state":"idle","targets":["Studio"]}});
+    let expected =
+        json!({"type":"airplay","data":{"state":"idle","targets":["Studio"],"audio":true}});
     assert_eq!(serde_json::from_str::<Value>(&menu).unwrap(), expected);
     let settings = page
         .text(0, Duration::from_secs(5), |m| m.contains("server_settings"))

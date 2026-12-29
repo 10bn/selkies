@@ -17,6 +17,7 @@
 export interface AirPlayMenu {
   targets: string[];
   active?: string;
+  audio: boolean;
   state: string;
   send: (action: string) => void;
 }
@@ -29,10 +30,14 @@ const states = ["idle", "connecting", "pin", "streaming", "busy", "unavailable",
  * @param send The originating channel's text sender.
  */
 export function receiveAirPlay(data: Record<string, unknown>, send: (message: string) => void): void {
-  const { state, targets, active } = data;
+  const { state, targets, active, audio } = data;
   if (typeof state !== "string" || !states.includes(state)) return;
   if (Array.isArray(targets) && targets.length && targets.every((v: unknown): v is string => typeof v === "string")) {
-    window.selkiesAirPlay = { targets, state, send: (action) => send("_airplay," + action) };
+    window.selkiesAirPlay = {
+      targets, state, audio: audio === true,
+      ...(typeof active === "string" ? { active } : {}),
+      send: (action) => send("_airplay," + action),
+    };
   } else if (window.selkiesAirPlay) {
     const menu = window.selkiesAirPlay;
     window.selkiesAirPlay = { ...menu, state, active: typeof active === "string" ? active : menu.active };

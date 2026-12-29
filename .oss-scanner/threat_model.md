@@ -25,7 +25,11 @@
   `_airplay,start,<index>` over the data WebSocket or WebRTC input channel.
   The server resolves the index against its own list of private IPv4 endpoints.
   A selected receiver is a network peer that can send untrusted pairing and
-  control responses to tvpipe. It receives the whole primary display after pairing.
+  control responses to tvpipe. After pairing it receives the whole primary
+  display and, when server audio is enabled, system sound from the configured
+  playback monitor. The server verifies the monitor against its sink and
+  rejects the microphone sink, default recording source and stream moves.
+  Closing or muting a browser leaves the receiver's sound on.
   Only the starting page may answer or cancel its pending pairing challenge.
   The code is never broadcast, logged, or persisted. Closing the page before
   the receiver starts cancels the request. Once the receiver is streaming,

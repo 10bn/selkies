@@ -42,13 +42,15 @@ function PairingCode({ submit }: { submit: (code: string) => void }) {
 export function AirPlayPanel() {
   const menu = useAirPlay();
   if (!menu) return null;
-  const { state, active, targets, send } = menu;
+  const { state, active, targets, send, audio } = menu;
+  const message = audio && state === "idle" ? "idleAudio"
+    : audio && state === "streaming" ? "streamingAudio" : state;
   const running = ["connecting", "pin", "streaming"].includes(state);
   return (
     <div className="flex flex-col gap-3 text-sm">
       {running && <strong className="break-words">{active}</strong>}
       <div role="status" aria-live="polite">
-        {state === "pin" ? <PairingCode submit={(code) => send("pin," + code)} /> : t(`airplay.${state}`)}
+        {state === "pin" ? <PairingCode submit={(code) => send("pin," + code)} /> : t(`airplay.${message}`)}
       </div>
       {running
         ? <ActionButton type="button" onClick={() => send("stop")}>{t("airplay.stop")}</ActionButton>

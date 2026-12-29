@@ -30,6 +30,7 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use tvpipe::{Event, H264, Options, Pairing, PairingState, SessionState, Storage, Stream, Written};
 
+use crate::audio::monitor;
 use crate::ws::host::{CaptureHandle, Tokens};
 
 /// A detached mirror grants no input. Revoking the initiating controller's
@@ -138,6 +139,7 @@ struct Session {
     owner: String,
     target: usize,
     live: bool,
+    audio: bool,
     cancel: CancellationToken,
     answer: Option<oneshot::Sender<String>>,
 }
@@ -145,6 +147,7 @@ struct Session {
 /// One mirror per service. Only a confirmed stream is visible to other controllers.
 pub(crate) struct AirPlay {
     targets: Vec<Target>,
+    sink: Option<String>,
     session: Mutex<Option<Session>>,
     changed: Box<dyn Fn(Json) + Send + Sync>,
 }
@@ -160,10 +163,16 @@ impl AirPlay {
     /// Release the settings read guard before the service builds its other
     /// fields. A queued settings writer can block even a second read.
     pub(crate) fn configured(changed: impl Fn(Json) + Send + Sync + 'static) -> Arc<Self> {
-        Self::new(crate::settings::settings().airplay_targets(), changed)
+        let settings = crate::settings::settings();
+        let sink = monitor::sink(settings.audio_enabled().on, settings.audio_device_name());
+        Self::new(settings.airplay_targets(), sink, changed)
     }
 
-    fn new(spec: &str, changed: impl Fn(Json) + Send + Sync + 'static) -> Arc<Self> {
+    fn new(
+        spec: &str,
+        sink: Option<String>,
+        changed: impl Fn(Json) + Send + Sync + 'static,
+    ) -> Arc<Self> {
         let targets = spec
             .split(',')
             .filter_map(|entry| {
@@ -190,6 +199,7 @@ impl AirPlay {
         }
         Arc::new(Self {
             targets,
+            sink,
             session: Mutex::new(None),
             changed: Box::new(changed),
         })
@@ -202,10 +212,10 @@ impl AirPlay {
         let labels: Vec<_> = self.targets.iter().map(|t| t.label.as_str()).collect();
         if let Some(s) = self.session.lock().as_ref().filter(|s| s.live) {
             return Some(
-                json!({"state":"streaming", "targets":labels, "active":self.targets[s.target].label}),
+                json!({"state":"streaming", "targets":labels, "active":self.targets[s.target].label,"audio":s.audio}),
             );
         }
-        Some(json!({"state":"idle", "targets":labels}))
+        Some(json!({"state":"idle", "targets":labels, "audio":self.sink.is_some()}))
     }
 
     /// The display teardown waits on the receiver, even after its last page left.
@@ -233,6 +243,21 @@ impl AirPlay {
             (self.changed)(menu);
         }
         true
+    }
+
+    /// Advertise sound only once audio frames actually flow. A silent
+    /// fallback still leaves the video and Stop control available.
+    fn audio_changed(&self, active: bool) {
+        {
+            let mut slot = self.session.lock();
+            let Some(s) = slot.as_mut().filter(|s| s.live && s.audio != active) else {
+                return;
+            };
+            s.audio = active;
+        }
+        if let Some(menu) = self.menu() {
+            (self.changed)(menu);
+        }
     }
 
     /// Cancel an unfinished request, including its private PIN channel.
@@ -330,6 +355,7 @@ impl AirPlay {
             owner: owner.to_owned(),
             target: index,
             live: false,
+            audio: false,
             cancel: cancel.clone(),
             answer: None,
         });
@@ -430,9 +456,13 @@ impl AirPlay {
                 let options = Options::new()
                     .to(format!("airplay:{address}"))
                     .storage(saved.storage.clone())
-                    .no_audio()
                     .reconnect(Duration::ZERO)
                     .h264(size.0, size.1, 60);
+                let options = if self.sink.is_some() {
+                    options.audio(monitor::RATE, 2)
+                } else {
+                    options.no_audio()
+                };
                 if ask {
                     tokio::time::timeout(
                         Duration::from_secs(90),
@@ -468,7 +498,7 @@ impl AirPlay {
                 biased;
                 _ = cancel.cancelled() => "idle",
                 state = &mut guard => state,
-                state = forward(source.as_ref(), &mut stream, size, || {
+                state = forward(self, source.as_ref(), &mut stream, size, || {
                     if !permitted() {
                         cancel.cancel();
                     } else if self.streaming() {
@@ -477,6 +507,9 @@ impl AirPlay {
                     }
                 }) => state,
             };
+            if result == "changed" {
+                self.audio_changed(false);
+            }
             let _ = tokio::task::spawn_blocking(move || stream.stop()).await;
             match result {
                 // tvpipe's H.264 input requires a new stream for a new SPS.
@@ -564,6 +597,7 @@ fn pairing_required(event: &Event) -> bool {
 /// Connected opens the library input. Started may arrive only after the first IDR.
 /// Discard deltas across a gap and leave the browser's bitrate and references alone.
 async fn forward(
+    output: &AirPlay,
     source: &dyn CaptureHandle,
     stream: &mut Stream,
     size: (u32, u32),
@@ -584,16 +618,36 @@ async fn forward(
             break;
         }
     }
+    let mut sound = None;
+    let mut last_audio = None;
+    let mut frames = 0;
     let mut rx = source.subscribe();
     let mut need_idr = true;
     source.request_idr_frame();
     loop {
         tokio::select! {
             _ = tick.tick() => {
-                stream.poll_events();
+                for event in stream.poll_events() {
+                    if let Event::Stats(stats) = event && stats.audio_frames > frames {
+                        if frames == 0 {
+                            log::info!(target: "airplay", "AirPlay stereo at {} Hz, {} audio frames sent.", monitor::RATE, stats.audio_frames);
+                        }
+                        frames = stats.audio_frames;
+                        last_audio = Some(tokio::time::Instant::now());
+                    }
+                }
                 if stream.state() == SessionState::Ended { return if started.is_none() { "idle" } else { "failed" }; }
                 if stream.state() == SessionState::Streaming && let Some(start) = started.take() {
                     start();
+                    if let Some(sink) = output.sink.as_deref()
+                        && stream.started().is_some_and(|plan| !plan.audio.is_empty())
+                    {
+                        let writer = stream.audio_writer();
+                        sound = Some(monitor::start(sink, move |pcm| writer.write(pcm)));
+                    }
+                }
+                if sound.is_some() {
+                    output.audio_changed(last_audio.is_some_and(|t| t.elapsed() < Duration::from_secs(3)));
                 }
                 if started.is_some() && stream.elapsed() > Duration::from_secs(30) { return "failed"; }
                 if stream.take_keyframe_request() {
@@ -644,6 +698,7 @@ mod tests {
                 owner: owner.to_owned(),
                 target: 0,
                 live: false,
+                audio: false,
                 cancel: cancel.clone(),
                 answer: None,
             });
@@ -656,25 +711,34 @@ mod tests {
     fn only_a_live_mirror_survives_departure_and_returns_in_the_menu() {
         let changes = Arc::new(Mutex::new(Vec::new()));
         let received = changes.clone();
-        let output = AirPlay::new("Room=192.168.1.2", move |menu| received.lock().push(menu));
+        let output = AirPlay::new("Room=192.168.1.2", Some("output".into()), move |menu| {
+            received.lock().push(menu)
+        });
         let grant = output.test_mirror("original");
         output.disconnected("original");
         assert!(!grant.is_cancelled());
-        let streaming = json!({"state":"streaming", "targets":["Room"], "active":"Room"});
+        let streaming =
+            json!({"state":"streaming", "targets":["Room"], "active":"Room", "audio":false});
         assert_eq!(output.menu().unwrap(), streaming);
+        output.audio_changed(true);
+        output.audio_changed(true);
+        let audible = output.menu().unwrap();
+        assert_eq!(audible["audio"], true);
+        assert!(output.consumer().is_some());
         let reply: Reply = Arc::new(|_| panic!("no private reply to a departed page"));
         output.command("returning", "stop", Box::new(|_| None), reply);
         assert!(grant.is_cancelled());
         output.finished("idle", None);
-        let idle = json!({"state":"idle", "targets":["Room"]});
+        let idle = json!({"state":"idle", "targets":["Room"], "audio":true});
         assert_eq!(output.menu().unwrap(), idle);
-        assert_eq!(*changes.lock(), vec![streaming, idle]);
+        assert_eq!(*changes.lock(), vec![streaming, audible, idle]);
         let (tx, mut rx) = oneshot::channel();
         let pending = CancellationToken::new();
         *output.session.lock() = Some(Session {
             owner: "pending".into(),
             target: 0,
             live: false,
+            audio: false,
             cancel: pending.clone(),
             answer: Some(tx),
         });
@@ -783,15 +847,16 @@ mod tests {
 
     #[test]
     fn only_configured_private_receivers_appear_and_the_page_sees_only_names() {
-        assert!(AirPlay::new("", |_| {}).menu().is_none());
+        assert!(AirPlay::new("", None, |_| {}).menu().is_none());
         let output = AirPlay::new(
             "Room=192.168.1.9,Hall=10.1.1.2:53001,bad=example.com,=10.1.2.3,public=8.8.8.8,\
              local=127.0.0.1,meta=169.254.169.254,invalid=10.1.2.3:0",
+            None,
             |_| {},
         );
         assert_eq!(
             output.menu(),
-            Some(json!({"state":"idle","targets":["Room","Hall"]}))
+            Some(json!({"state":"idle","targets":["Room","Hall"],"audio":false}))
         );
         assert_eq!(output.targets[0].address.port(), 7000);
         assert_eq!(output.targets[1].address.port(), 53001);
@@ -870,13 +935,14 @@ mod tests {
 
     #[tokio::test]
     async fn a_challenge_takes_one_numeric_code_from_the_originating_controller() {
-        let output = AirPlay::new("Room=192.168.1.2", |_| {});
+        let output = AirPlay::new("Room=192.168.1.2", None, |_| {});
         let cancel = CancellationToken::new();
         let (tx, mut rx) = oneshot::channel();
         *output.session.lock() = Some(Session {
             owner: "one".into(),
             target: 0,
             live: false,
+            audio: false,
             cancel: cancel.clone(),
             answer: Some(tx),
         });
@@ -906,7 +972,7 @@ mod tests {
 
     #[tokio::test]
     async fn losing_the_display_cancels_the_probe_without_contacting_a_receiver() {
-        let output = AirPlay::new("Room=192.168.1.2", |_| {});
+        let output = AirPlay::new("Room=192.168.1.2", None, |_| {});
         let capture = Arc::new(FakeCapture::default());
         *capture.capturing.lock() = true;
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();

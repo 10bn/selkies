@@ -41,6 +41,7 @@
 mod control;
 mod engine;
 mod microphone;
+pub(crate) mod monitor;
 mod pulse;
 
 use pcmflux::AudioCaptureSettings;
