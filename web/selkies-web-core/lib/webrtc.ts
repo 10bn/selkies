@@ -53,6 +53,7 @@
 import type { WebRTCSignaling } from './signaling.ts';
 import type { DisplayLayouts, Input } from './input.ts';
 import type { ServerSettingEntry } from './conditional-settings.ts';
+import { clearAirPlay, receiveAirPlay } from './airplay.ts';
 import type { StreamInfo, StreamSample } from './stream-stats.ts';
 import { fields, isRecord } from './narrow.ts';
 
@@ -164,6 +165,7 @@ export interface PrintDocument {
 export type DataChannelMessage =
 	| { type: 'pipeline'; data: { status: string } }
 	| { type: 'stream_info'; data: StreamInfo }
+	| { type: 'airplay'; data: Record<string, unknown> }
 	| { type: 'stream_stats'; data: StreamSample }
 	| { type: 'connection'; data?: { poor?: boolean } | null }
 	| ClipboardChannelMessage
@@ -179,7 +181,7 @@ export type DataChannelMessage =
 	| { type: 'cc_rate'; data?: { kbps: number } | null };
 
 /** The messages the server sends whose `data` is an object. */
-const DATA_MESSAGES: readonly string[] = ['pipeline', 'stream_info', 'stream_stats', 'latency_measurement', 'server_settings',
+const DATA_MESSAGES: readonly string[] = ['pipeline', 'stream_info', 'airplay', 'stream_stats', 'latency_measurement', 'server_settings',
 	'display_settings', 'display_config_update', 'print_document', 'cursor'];
 /** The messages whose `data` is an object, null, or left out. */
 const OPTIONAL_DATA_MESSAGES: readonly string[] = ['connection', 'system', 'cc_rate', 'ping', 'display_owner', 'page_visibility'];
@@ -962,6 +964,7 @@ export class WebRTCClient {
 				this.ondatachannelopen();
 		};
 		this._send_channel.onclose = (): void => {
+			clearAirPlay();
 			if (this.ondatachannelclose !== null)
 				this.ondatachannelclose();
 		};
@@ -1084,6 +1087,8 @@ export class WebRTCClient {
 			if (this.onstreaminfo !== null) {
 				this.onstreaminfo(msg.data);
 			}
+		} else if (msg.type === 'airplay') {
+			receiveAirPlay(msg.data, (message) => this.sendDataChannelMessage(message));
 		} else if (msg.type === 'stream_stats') {
 			if (this.onstreamstats !== null) {
 				this.onstreamstats(msg.data);

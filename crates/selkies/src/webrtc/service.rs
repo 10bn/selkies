@@ -177,6 +177,7 @@ pub(crate) struct State {
 
 /// The WebRTC service; see the module docs. Hold it in the `Arc` `new` returns.
 pub struct WebRtcService {
+    airplay: Arc<crate::airplay::AirPlay>,
     pub(crate) me: Weak<WebRtcService>,
     pub(crate) deps: WebRtcDeps,
     pub(crate) timings: Timings,
@@ -228,6 +229,7 @@ impl WebRtcService {
         };
         let enable_binary_clipboard = settings().enable_binary_clipboard().on;
         let service = Arc::new_cyclic(|me: &Weak<WebRtcService>| WebRtcService {
+            airplay: crate::airplay::AirPlay::new(settings().airplay_targets()),
             me: me.clone(),
             deps,
             timings,
@@ -1720,6 +1722,30 @@ impl EngineHost for WebRtcService {
             .await
     }
 
+    fn airplay(&self, peer: &str, channel: &ChannelTx, action: &str) {
+        if !self.holds_full_control(peer) {
+            return;
+        }
+        let server = self.me.clone();
+        let owner = peer.to_owned();
+        let input = channel.clone();
+        let source = Box::new(move || {
+            let service = server.upgrade()?;
+            if !input.is_open() || !service.holds_full_control(&owner) || !service.peer_owns(&owner)
+            {
+                return None;
+            }
+            service.pipeline("primary")?.mirror_capture()
+        });
+        let channel = channel.clone();
+        self.airplay.command(
+            peer,
+            action,
+            source,
+            Arc::new(move |data| channel.send_typed("airplay", &data)),
+        );
+    }
+
     fn data_open(&self, peer: &str, channel: &ChannelTx) {
         info!(target: "webrtc", "Peer {peer} data channel open for input.");
         let details = self
@@ -1734,6 +1760,12 @@ impl EngineHost for WebRtcService {
         let is_beside = self.peers_beside_owner(&display).iter().any(|p| p == peer);
         channel.send_typed("server_settings", &self.server_settings_payload(&display));
         channel.send_typed("display_config_update", &self.display_config_payload());
+        if display == "primary"
+            && self.holds_full_control(peer)
+            && let Some(data) = self.airplay.menu()
+        {
+            channel.send_typed("airplay", &data);
+        }
         if client_type == ClientType::Controller {
             if display == "primary" {
                 for (name, size) in self.deps.supervisor.pending_print_documents() {
@@ -1771,6 +1803,7 @@ impl EngineHost for WebRtcService {
     }
 
     async fn peer_gone(&self, peer: &str, entry: &PeerSnapshot) {
+        self.airplay.stop(peer);
         let tab = {
             let mut st = self.st.lock();
             let stale = clock::monotonic() - 3600.0;

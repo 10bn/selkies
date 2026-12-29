@@ -78,6 +78,10 @@ pub struct PipelineConfig {
 /// What the service needs of a pipeline; a stand-in records these in the suites.
 #[async_trait]
 pub trait MediaPipeline: Send + Sync {
+    /// The active encoder's fan-out for a local mirror, if this pipeline has one.
+    fn mirror_capture(&self) -> Option<Arc<dyn CaptureHandle>> {
+        None
+    }
     /// Mark the pipeline running and start the captures asked for; a failure stays stopped.
     async fn start(&self, video: bool, audio: bool) -> Result<(), String>;
     /// Stop both captures and mark the pipeline stopped.
@@ -552,6 +556,10 @@ impl PixelPipeline {
 
 #[async_trait]
 impl MediaPipeline for Handle {
+    fn mirror_capture(&self) -> Option<Arc<dyn CaptureHandle>> {
+        Some(self.0.capture.clone())
+    }
+
     async fn start(&self, video: bool, audio: bool) -> Result<(), String> {
         let p = &self.0;
         let _sequence = p.sequence.lock().await;

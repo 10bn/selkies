@@ -17,9 +17,11 @@
  * @module
  */
 import type * as React from "react";
-import { Bot, Clipboard as ClipboardIcon, FileText, Gamepad2, Joystick, Keyboard, LayoutGrid, Mic, Monitor, Printer, Share2, Volume2, Webcam,
+import { Airplay, Bot, Clipboard as ClipboardIcon, FileText, Gamepad2, Joystick, Keyboard, LayoutGrid, Mic, Monitor, Printer, Share2, Volume2, Webcam,
   type LucideIcon } from "lucide-react";
 import { AppsAction, FilesActions, GamepadsBody, PelorusBody, SharingBody } from "@/panels/catalog-bodies";
+import { AirPlayPanel } from "@/panels/airplay";
+import { useAirPlay } from "@/panels/use-airplay";
 import { Clipboard } from "@/panels/clipboard";
 import { Printing } from "@/panels/printing";
 import { AudioDeviceSettings, AudioQualitySettings, DisplaySettings, FormatSettings, PerformanceSettings, ResolutionSettings } from "@/panels/settings";
@@ -38,6 +40,7 @@ export interface PanelContext {
   s: ReturnType<typeof useSettings>;
   /** This page is the primary display's, not a second screen's. */
   primary: boolean;
+  airplay: boolean;
 }
 
 /** One card of a settings panel: a section lists the cards one after the other, a tab folds them in an accordion. */
@@ -111,6 +114,11 @@ export const PANELS: PanelSpec[] = [
     shown: ({ d, primary }) => primary && d.renderable.stats,
   },
   {
+    id: "airplay", contentId: "airplay-content", title: "airplay.title", icon: Airplay, kind: "panel",
+    shown: ({ primary, airplay }) => primary && airplay, Body: AirPlayPanel,
+    menuClass: "w-[320px] max-w-[calc(100vw-1rem)]",
+  },
+  {
     id: "clipboard", contentId: "clipboard-content", title: "sections.clipboard.title", icon: ClipboardIcon, kind: "panel",
     shown: ({ d, primary }) => primary && d.renderable.clipboard, Body: Clipboard,
     menuClass: "w-[340px] max-w-[calc(100vw-1rem)]",
@@ -147,7 +155,7 @@ export const PANELS: PanelSpec[] = [
 /** What every panel's `shown` reads, from the shared state. */
 export function usePanelContext(): PanelContext {
   const d = useDashboard();
-  return { d, panels: useSettingsPanels(), s: useSettings(), primary: !d.isSecondaryDisplay };
+  return { d, panels: useSettingsPanels(), s: useSettings(), primary: !d.isSecondaryDisplay, airplay: !!useAirPlay() };
 }
 
 /** The cards of a settings panel the page shows. */

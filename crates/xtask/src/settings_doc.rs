@@ -87,6 +87,7 @@ const SECTIONS: &[Section] = &[
         title: "Audio",
         lead: "Server-to-client audio and the microphone uplink.",
         names: &[
+            "airplay_targets",
             "audio_enabled",
             "audio_bitrate",
             "audio_channels",

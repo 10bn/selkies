@@ -404,3 +404,42 @@ async fn a_viewer_drives_only_the_gamepad_slot_its_connection_carries() {
     }
     checks.finish(&server.stop().await);
 }
+
+/// Exercise the private control path before the display starts. No test
+/// receiver or network route to a television is needed for these refusals.
+#[tokio::test]
+#[ignore = "needs a built selkies server and the X test display (E2E_DISPLAY)"]
+async fn airplay_names_reach_only_the_controller_and_start_requires_a_display() {
+    let server = server::launch("airplay")
+        .env("SELKIES_AIRPLAY_TARGETS", "Studio=192.168.10.11:7000")
+        .start()
+        .await;
+    let page = Client::connect(&server, "").await;
+    let viewer = Client::connect(&server, "?role=viewer").await;
+    let airplay = |m: &str| m.contains(r#""type":"airplay""#);
+    let menu = page.text(0, Duration::from_secs(5), airplay).await.unwrap();
+    let expected = json!({"type":"airplay","data":{"state":"idle","targets":["Studio"]}});
+    assert_eq!(serde_json::from_str::<Value>(&menu).unwrap(), expected);
+    let settings = page
+        .text(0, Duration::from_secs(5), |m| m.contains("server_settings"))
+        .await
+        .unwrap();
+    assert!(!settings.contains("192.168.10.11"));
+    let mark = page.texts();
+    viewer.send("_airplay,start,0");
+    page.send("_airplay,start,0");
+    let refusal = page
+        .text(mark, Duration::from_secs(5), airplay)
+        .await
+        .unwrap();
+    assert!(refusal.contains("unavailable"));
+    assert!(
+        viewer
+            .text(0, Duration::from_millis(300), airplay)
+            .await
+            .is_none()
+    );
+    viewer.close().await;
+    page.close().await;
+    server.stop().await;
+}

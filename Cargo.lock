@@ -4068,6 +4068,7 @@ dependencies = [
  "tokio-websockets",
  "tower",
  "tower-http",
+ "tvpipe",
  "url",
  "x11rb 0.14.0",
  "xkbcommon",
@@ -5040,6 +5041,15 @@ dependencies = [
  "cmake",
  "libc",
  "pkg-config",
+]
+
+[[package]]
+name = "tvpipe"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d656afbff23ef241bace4783031514bc17f03c965a70a86da72c882bd8e1e4fe"
+dependencies = [
+ "ring",
 ]
 
 [[package]]

@@ -11,6 +11,7 @@
  * write it; a server setting the cores apply by name is `unknown` until read.
  * @module
  */
+import type { AirPlayMenu } from './airplay.ts';
 import type { Input } from './input.ts';
 import type { StreamClient, StreamInfo, StreamStatsWindow } from './stream-stats.ts';
 
@@ -77,6 +78,7 @@ declare global {
     stream_client?: StreamClient | null;
     /** The stream's samples while the stats are open. */
     stream_stats?: StreamStatsWindow;
+    selkiesAirPlay?: AirPlayMenu;
     /** The audio the playback path holds, as the WebSockets core counts it. */
     currentAudioBufferSize?: number;
     /** Set by the dashboard around a transport switch, so the active core leaves the old peer's teardown to the reload the switch makes. */

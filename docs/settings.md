@@ -61,6 +61,7 @@ Server-to-client audio and the microphone uplink.
 
 | Setting | Default | Description |
 | --- | --- | --- |
+| `--airplay-targets`<br>`SELKIES_AIRPLAY_TARGETS` | (empty)<br>str | AirPlay video receivers available to the primary display controller, as comma-separated label=private-IPv4[:port] pairs. The port defaults to 7000. Empty disables mirroring. Requires single-stripe 8-bit H.264 in 4:2:0 and an on-screen pairing code. |
 | `--audio-enabled`<br>`SELKIES_AUDIO_ENABLED` | `true`<br>bool | Enable server-to-client audio streaming. Disabling this will also disable microphone support. |
 | `--audio-bitrate`<br>`SELKIES_AUDIO_BITRATE` | `128000`<br>enum: one of `32000`, `48000`, `64000`, `96000`, `128000`, `192000`, `256000`, `320000`, `384000`, `510000`, or any value from 6000 to 510000 | The default audio bitrate. |
 | `--audio-channels`<br>`SELKIES_AUDIO_CHANNELS` | `2`<br>int, from 1 | Number of audio channels, defaults to stereo (2 channels) |

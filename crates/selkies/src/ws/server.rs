@@ -132,6 +132,7 @@ impl Drop for StreamSendGuard<'_> {
 
 /// The WebSockets data plane; see the module docs. Hold it in the `Arc` `new` returns.
 pub struct WsService {
+    pub(crate) airplay: Arc<crate::airplay::AirPlay>,
     pub(crate) deps: WsDeps,
     input: RwLock<Option<Arc<dyn Input>>>,
     pub(crate) timings: Timings,
@@ -164,6 +165,7 @@ impl WsService {
     pub fn with_timings(deps: WsDeps, timings: Timings) -> Arc<WsService> {
         let (settings_received, _) = watch::channel(false);
         Arc::new_cyclic(|me| WsService {
+            airplay: crate::airplay::AirPlay::new(settings().airplay_targets()),
             deps,
             input: RwLock::new(None),
             timings,

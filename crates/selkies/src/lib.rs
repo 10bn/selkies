@@ -14,6 +14,7 @@
 //!
 //! The suites under `tests/` drive this server over its public interfaces.
 
+mod airplay;
 pub mod audio;
 pub mod capture;
 pub mod clipboard;

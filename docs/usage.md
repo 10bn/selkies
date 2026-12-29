@@ -98,6 +98,27 @@ Selkies runs the queue itself, as the session user, from a CUPS scheduler instal
 
 Every object also carries `ts`, an RFC 3339 UTC timestamp with milliseconds taken when the transfer happened, and both transports emit the same objects. An event costs the session an enqueue and nothing else: one task delivers the queue in order over a single keep-alive connection, so a collector that is slow or down never paces the stream. The queue holds 1024 events and drops what overflows, a POST that fails drops its event with no retry, and each outage is logged once.
 
+## AirPlay
+
+The server can mirror the primary display to an Apple TV on the server's network.
+Set `SELKIES_AIRPLAY_TARGETS` before starting Selkies, for example
+`Living room=192.168.1.40,Studio=10.1.0.5:7000`. Use a private IPv4 address
+for each receiver. Leave this empty to disable the feature and hide its controls.
+Only enable it on a trusted, authenticated deployment with a secure connection to the browser.
+
+1. Open the primary display as its controller. Select H.264 with 8-bit 4:2:0
+   video and a single stripe. The same encoded frames go to the browser and
+   the TV, so choose a resolution the receiver supports.
+2. Open **AirPlay** in the dashboard and select the receiver. Confirm the
+   code shown on that TV. Each new session pairs again. Receivers that
+   require a fixed password are unsupported.
+3. Choose **Stop** to disconnect. Closing the controlling page, losing
+   control, or changing the captured resolution also ends the session.
+
+The server sends the entire primary screen, including other applications on
+that display. Sound stays with the browser. The browser does not need to
+support AirPlay. Both WebSockets and WebRTC carry the controls.
+
 ## Session Sharing
 
 The side menu's sharing section hands out links to the running session. Each one is the page's own address with a fragment on the end, and it carries no credential of its own — whatever already guards the page (HTTP Basic authentication, a reverse proxy) guards the link too, so treat a copied link as one:

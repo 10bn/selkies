@@ -23,6 +23,7 @@ name = "selkies"
 path = "src/main.rs"
 
 [dependencies]
+tvpipe = { version = "0.4.1", default-features = false, features = ["airplay"] }
 pixelflux.workspace = true
 pcmflux.workspace = true
 selkies-rtc = { path = "../selkies-rtc" }

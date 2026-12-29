@@ -20,6 +20,15 @@
   `PIXELFLUX_RECORD_DIR` or the file manager's directory). No principal of the ladder reaches the Computer Use
   routes, the master token included, and that token is no session token: it opens no other route and no WebSocket or
   signaling handshake.
+- AirPlay (`airplay.rs`) is off unless the operator lists receivers in `airplay_targets`.
+  Only a full controller owning the primary display can start a video mirror via
+  `_airplay,start,<index>` over the data WebSocket or WebRTC input channel.
+  The server resolves the index against its own list of private IPv4 endpoints.
+  A selected receiver is a network peer that can send untrusted pairing and
+  control responses to tvpipe. It receives the whole primary display after pairing.
+  Only the starting page may answer its pending `_airplay,pin,<digits>` challenge or
+  issue `_airplay,stop`. The code is never broadcast or logged. Credentials are
+  in memory for one session. A disconnect or loss of control ends the mirror.
 - Computer Use (`http/computer_use.rs`, the actions in `crates/pixelflux/src/computer_use.rs`): the four routes
   are 404 unless the token is set (`SELKIES_COMPUTER_USE_TOKEN`, or `PIXELFLUX_CU_TOKEN` alone). With it they are served under the route prefix on the listeners above, behind
   the gate's own branch for them, or, where `computer_use_bind` names one, on a plain-HTTP listener of its own

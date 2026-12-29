@@ -162,6 +162,7 @@ import type { DisplayLayouts, RoleVerdict } from './lib/input.ts';
 import { isRoleVerdict } from './lib/input.ts';
 import type { EncoderBackends, ServerSettingEntry } from './lib/conditional-settings.ts';
 import type { FramerateSpan } from './lib/display-refresh.ts';
+import { clearAirPlay, receiveAirPlay } from './lib/airplay.ts';
 import type { StreamInfo, StreamSample } from './lib/stream-stats.ts';
 import type { PrintDocument } from './lib/webrtc.ts';
 import { isCursorData, isDisplayConfig } from './lib/webrtc.ts';
@@ -296,7 +297,7 @@ interface SocketClose {
 
 /** A JSON message from the server on the session socket, by its `type`. */
 /** The JSON messages the server sends over the socket, by `type`. */
-const SERVER_MESSAGE_TYPES: readonly string[] = ['stream_info', 'stream_stats', 'display_settings', 'server_settings',
+const SERVER_MESSAGE_TYPES: readonly string[] = ['stream_info', 'airplay', 'stream_stats', 'display_settings', 'server_settings',
   'server_apps', 'print_document', 'pipeline_status', 'stream_resolution'];
 
 /**
@@ -310,6 +311,7 @@ function isServerMessage(value: unknown): value is ServerMessage {
   const dimension = (v: unknown): boolean => typeof v === 'number' || typeof v === 'string';
   switch (value.type) {
     case 'stream_info': return isRecord(value.info);
+    case 'airplay': return isRecord(value.data);
     case 'stream_stats': return isRecord(value.stats);
     case 'display_settings':
     case 'server_settings': return isRecord(value.settings);
@@ -337,6 +339,7 @@ function asSessionSocket(socket: unknown): unknown {
 
 type ServerMessage =
   | { type: 'stream_info'; info: StreamInfo }
+  | { type: 'airplay'; data: Record<string, unknown> }
   | { type: 'stream_stats'; stats: StreamSample }
   | { type: 'display_settings' | 'server_settings'; settings: Record<string, ServerSettingEntry> }
   | { type: 'server_apps'; apps?: unknown }
@@ -8685,6 +8688,12 @@ class WorkerWebSocket {
             streamStats.setInfo(obj.info);
             noteSessionRange(obj.info);
           }
+          else if (obj.type === 'airplay') {
+            const socket = websocket;
+            receiveAirPlay(obj.data, (message) => {
+              if (socket?.readyState === WebSocket.OPEN) socket.send(message);
+            });
+          }
           else if (obj.type === 'stream_stats') streamStats.serverSample(obj.stats);
           else if (obj.type === 'display_settings') {
               followDisplaySettings(obj.settings || {});
@@ -9195,6 +9204,7 @@ class WorkerWebSocket {
    * the network) of a socket that had held reopens at once.
    */
   const onSocketClose = (event: SocketClose): void => {
+    clearAirPlay();
     console.log('[websockets] Connection closed', event);
     pageVisibilityWanted = false;
     streamStats.disconnected();

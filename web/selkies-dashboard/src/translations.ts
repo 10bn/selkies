@@ -15,6 +15,20 @@
 export type Dictionary = { [key: string]: string | string[] | Dictionary };
 
 const en: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "Mirror screen without sound",
+        connecting: "Connecting…",
+        pin: "Enter the code on the TV",
+        pair: "Pair",
+        streaming: "Mirroring screen",
+        stop: "Stop",
+        busy: "Another page is mirroring.",
+        unavailable: "Open the primary display with control.",
+        format: "Use H.264, 8-bit 4:2:0 and one stripe.",
+        changed: "Resolution changed. Start again.",
+        failed: "Connection failed. Check the TV and try again.",
+    },
     selkiesLogoAlt: "Selkies Logo",
     toggleThemeTitle: "Toggle Theme",
     fullscreenTitle: "Enter Fullscreen",
@@ -432,6 +446,20 @@ const en: Dictionary = {
 };
 
 const es: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "Duplicar pantalla sin sonido",
+        connecting: "Conectando…",
+        pin: "Introduce el código del televisor",
+        pair: "Enlazar",
+        streaming: "Duplicando pantalla",
+        stop: "Detener",
+        busy: "Otra pestaña está transmitiendo.",
+        unavailable: "Abre la pantalla principal con control.",
+        format: "Usa H.264 de 8 bits, 4:2:0 y una franja.",
+        changed: "Cambió la resolución. Vuelve a empezar.",
+        failed: "Error de conexión. Comprueba el televisor y reinténtalo.",
+    },
     selkiesLogoAlt: "Logo de Selkies",
     toggleThemeTitle: "Cambiar Tema",
     fullscreenTitle: "Entrar en Pantalla Completa",
@@ -849,6 +877,20 @@ const es: Dictionary = {
 };
 
 const zh_cn: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "静音投屏",
+        connecting: "正在连接…",
+        pin: "输入电视上的代码",
+        pair: "配对",
+        streaming: "正在投屏",
+        stop: "停止",
+        busy: "其他页面正在投屏。",
+        unavailable: "请打开主屏幕并获取控制权。",
+        format: "请选择 H.264、8 位、4:2:0 和单条带。",
+        changed: "分辨率已更改，请重新投屏。",
+        failed: "连接失败，请检查电视后重试。",
+    },
     selkiesLogoAlt: "Selkies 徽标",
     toggleThemeTitle: "切换主题",
     fullscreenTitle: "进入全屏",
@@ -1266,6 +1308,20 @@ const zh_cn: Dictionary = {
 };
 
 const zh_tw: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "靜音鏡像輸出",
+        connecting: "連線中…",
+        pin: "輸入電視上的代碼",
+        pair: "配對",
+        streaming: "正在鏡像輸出",
+        stop: "停止",
+        busy: "其他頁面正在鏡像輸出。",
+        unavailable: "請開啟主螢幕並取得控制權。",
+        format: "請使用 H.264、8 位元、4:2:0 和單條帶。",
+        changed: "解析度已變更，請重新開始。",
+        failed: "連線失敗，請檢查電視後重試。",
+    },
     selkiesLogoAlt: "Selkies 標誌",
     toggleThemeTitle: "切換介面風格",
     fullscreenTitle: "切換全螢幕模式",
@@ -1683,6 +1739,20 @@ const zh_tw: Dictionary = {
 };
 
 const hi: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "बिना आवाज़ स्क्रीन दिखाएँ",
+        connecting: "कनेक्ट हो रहा है…",
+        pin: "टीवी पर दिख रहा कोड डालें",
+        pair: "पेयर करें",
+        streaming: "स्क्रीन दिखाई जा रही है",
+        stop: "रोकें",
+        busy: "दूसरा टैब स्क्रीन दिखा रहा है।",
+        unavailable: "मुख्य स्क्रीन नियंत्रण के साथ खोलें।",
+        format: "H.264, 8-बिट 4:2:0 और एक स्ट्रिप चुनें।",
+        changed: "रिज़ॉल्यूशन बदल गया। फिर शुरू करें।",
+        failed: "कनेक्शन विफल। टीवी जाँचें और फिर कोशिश करें।",
+    },
     selkiesLogoAlt: "सेल्कीस लोगो",
     toggleThemeTitle: "थीम बदलें",
     fullscreenTitle: "फुलस्क्रीन दर्ज करें",
@@ -2100,6 +2170,20 @@ const hi: Dictionary = {
 };
 
 const pt: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "Espelhar tela sem áudio",
+        connecting: "Conectando…",
+        pin: "Digite o código da TV",
+        pair: "Emparelhar",
+        streaming: "Espelhando tela",
+        stop: "Parar",
+        busy: "Outra aba está transmitindo.",
+        unavailable: "Abra a tela principal com controle.",
+        format: "Use H.264 de 8 bits, 4:2:0 e uma faixa.",
+        changed: "A resolução mudou. Inicie novamente.",
+        failed: "Falha na conexão. Verifique a TV e tente novamente.",
+    },
     selkiesLogoAlt: "Logo Selkies",
     toggleThemeTitle: "Alternar Tema",
     fullscreenTitle: "Entrar em Tela Cheia",
@@ -2517,6 +2601,20 @@ const pt: Dictionary = {
 };
 
 const fr: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "Recopier l’écran sans le son",
+        connecting: "Connexion en cours…",
+        pin: "Saisir le code du téléviseur",
+        pair: "Jumeler",
+        streaming: "Recopie de l’écran en cours",
+        stop: "Arrêter",
+        busy: "Un autre onglet diffuse déjà.",
+        unavailable: "Ouvrez l’écran principal avec le contrôle.",
+        format: "Choisissez H.264, 8 bits, 4:2:0 et une seule bande.",
+        changed: "La résolution a changé. Relancez la recopie.",
+        failed: "Échec de la connexion. Vérifiez le téléviseur et réessayez.",
+    },
     selkiesLogoAlt: "Logo Selkies",
     toggleThemeTitle: "Changer de thème",
     fullscreenTitle: "Passer en plein écran",
@@ -2934,6 +3032,20 @@ const fr: Dictionary = {
 };
 
 const ru: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "Повтор экрана без звука",
+        connecting: "Подключение…",
+        pin: "Введите код с телевизора",
+        pair: "Создать пару",
+        streaming: "Трансляция экрана",
+        stop: "Остановить",
+        busy: "Трансляция уже идёт в другой вкладке.",
+        unavailable: "Откройте основной экран с правом управления.",
+        format: "Выберите H.264, 8 бит, 4:2:0 и одну полосу.",
+        changed: "Разрешение изменилось. Запустите снова.",
+        failed: "Ошибка подключения. Проверьте телевизор и повторите попытку.",
+    },
     selkiesLogoAlt: "Логотип Selkies",
     toggleThemeTitle: "Переключить тему",
     fullscreenTitle: "Войти в полноэкранный режим",
@@ -3351,6 +3463,20 @@ const ru: Dictionary = {
 };
 
 const de: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "Bildschirm ohne Ton spiegeln",
+        connecting: "Verbindung wird hergestellt…",
+        pin: "Code vom Fernseher eingeben",
+        pair: "Koppeln",
+        streaming: "Bildschirm wird gespiegelt",
+        stop: "Beenden",
+        busy: "Ein anderer Tab überträgt bereits.",
+        unavailable: "Öffne den Hauptbildschirm mit Steuerungsrechten.",
+        format: "Wähle H.264 mit 8 Bit, 4:2:0 und einem Bildstreifen.",
+        changed: "Auflösung geändert. Starte die Übertragung erneut.",
+        failed: "Verbindung fehlgeschlagen. Prüfe den Fernseher und versuche es erneut.",
+    },
     selkiesLogoAlt: "Selkies-Logo",
     toggleThemeTitle: "Theme wechseln",
     fullscreenTitle: "Vollbildmodus aktivieren",
@@ -3768,6 +3894,20 @@ const de: Dictionary = {
 };
 
 const tr: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "Ekranı sessiz yansıt",
+        connecting: "Bağlanıyor…",
+        pin: "TV’deki kodu girin",
+        pair: "Eşleştir",
+        streaming: "Ekran yansıtılıyor",
+        stop: "Durdur",
+        busy: "Başka bir sekme yansıtıyor.",
+        unavailable: "Ana ekranı denetim yetkisiyle açın.",
+        format: "H.264, 8 bit 4:2:0 ve tek şerit seçin.",
+        changed: "Çözünürlük değişti. Yeniden başlatın.",
+        failed: "Bağlantı başarısız. TV’yi kontrol edip tekrar deneyin.",
+    },
     selkiesLogoAlt: "Selkies Logosu",
     toggleThemeTitle: "Temayı Değiştir",
     fullscreenTitle: "Tam Ekrana Gir",
@@ -4185,6 +4325,20 @@ const tr: Dictionary = {
 };
 
 const it: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "Duplica schermo senza audio",
+        connecting: "Connessione in corso…",
+        pin: "Inserisci il codice sulla TV",
+        pair: "Abbina",
+        streaming: "Duplicazione in corso",
+        stop: "Interrompi",
+        busy: "Un’altra scheda sta trasmettendo.",
+        unavailable: "Apri lo schermo principale con controllo.",
+        format: "Usa H.264 a 8 bit, 4:2:0 e una sola fascia.",
+        changed: "Risoluzione cambiata. Riavvia la duplicazione.",
+        failed: "Connessione non riuscita. Controlla la TV e riprova.",
+    },
     selkiesLogoAlt: "Logo Selkies",
     toggleThemeTitle: "Cambia Tema",
     fullscreenTitle: "Entra in Schermo Intero",
@@ -4602,6 +4756,20 @@ const it: Dictionary = {
 };
 
 const nl: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "Scherm delen zonder geluid",
+        connecting: "Verbinden…",
+        pin: "Voer de code op de tv in",
+        pair: "Koppelen",
+        streaming: "Scherm wordt gedeeld",
+        stop: "Stoppen",
+        busy: "Een ander tabblad deelt het scherm.",
+        unavailable: "Open het hoofdscherm met bediening.",
+        format: "Gebruik H.264, 8-bit 4:2:0 en één strook.",
+        changed: "Resolutie gewijzigd. Start opnieuw.",
+        failed: "Verbinding mislukt. Controleer de tv en probeer opnieuw.",
+    },
     selkiesLogoAlt: "Selkies-logo",
     toggleThemeTitle: "Thema wisselen",
     fullscreenTitle: "Volledig scherm openen",
@@ -5019,6 +5187,20 @@ const nl: Dictionary = {
 };
 
 const ar: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "عرض الشاشة بلا صوت",
+        connecting: "جارٍ الاتصال…",
+        pin: "أدخل الرمز الظاهر على التلفاز",
+        pair: "إقران",
+        streaming: "جارٍ عرض الشاشة",
+        stop: "إيقاف",
+        busy: "تعرض علامة تبويب أخرى الشاشة.",
+        unavailable: "افتح الشاشة الرئيسية مع صلاحية التحكم.",
+        format: "استخدم H.264 بعمق 8 بت و4:2:0 وشريط واحد.",
+        changed: "تغيّرت الدقة. ابدأ مجددًا.",
+        failed: "فشل الاتصال. تحقّق من التلفاز وأعد المحاولة.",
+    },
     selkiesLogoAlt: "شعار Selkies",
     toggleThemeTitle: "تبديل السمة",
     fullscreenTitle: "الدخول في وضع ملء الشاشة",
@@ -5436,6 +5618,20 @@ const ar: Dictionary = {
 };
 
 const ko: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "소리 없이 화면 미러링",
+        connecting: "연결 중…",
+        pin: "TV에 표시된 코드 입력",
+        pair: "페어링",
+        streaming: "화면 미러링 중",
+        stop: "중지",
+        busy: "다른 탭에서 미러링 중입니다.",
+        unavailable: "제어 권한으로 주 화면을 여세요.",
+        format: "H.264, 8비트 4:2:0과 단일 스트라이프를 선택하세요.",
+        changed: "해상도가 변경되었습니다. 다시 시작하세요.",
+        failed: "연결 실패. TV를 확인하고 다시 시도하세요.",
+    },
     selkiesLogoAlt: "Selkies 로고",
     toggleThemeTitle: "테마 전환",
     fullscreenTitle: "전체 화면 시작",
@@ -5853,6 +6049,20 @@ const ko: Dictionary = {
 };
 
 const ja: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "音声なしで画面をミラーリング",
+        connecting: "接続中…",
+        pin: "テレビに表示されたコードを入力",
+        pair: "ペアリング",
+        streaming: "ミラーリング中",
+        stop: "停止",
+        busy: "別のタブでミラーリング中です。",
+        unavailable: "操作権限のあるメイン画面を開いてください。",
+        format: "H.264、8 ビット 4:2:0、単一ストライプを選択してください。",
+        changed: "解像度が変わりました。再開してください。",
+        failed: "接続できません。テレビを確認して再試行してください。",
+    },
     selkiesLogoAlt: "Selkies ロゴ",
     toggleThemeTitle: "テーマを切り替え",
     fullscreenTitle: "フルスクリーンに入る",
@@ -6270,6 +6480,20 @@ const ja: Dictionary = {
 };
 
 const vi: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "Phản chiếu màn hình không tiếng",
+        connecting: "Đang kết nối…",
+        pin: "Nhập mã trên TV",
+        pair: "Ghép đôi",
+        streaming: "Đang phản chiếu màn hình",
+        stop: "Dừng",
+        busy: "Một thẻ khác đang phát.",
+        unavailable: "Mở màn hình chính với quyền điều khiển.",
+        format: "Dùng H.264, 8 bit 4:2:0 và một dải.",
+        changed: "Độ phân giải đã đổi. Hãy bắt đầu lại.",
+        failed: "Kết nối thất bại. Kiểm tra TV và thử lại.",
+    },
     selkiesLogoAlt: "Logo Selkies",
     toggleThemeTitle: "Chuyển đổi Chủ đề",
     fullscreenTitle: "Vào Toàn màn hình",
@@ -6687,6 +6911,20 @@ const vi: Dictionary = {
 };
 
 const th: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "สะท้อนหน้าจอโดยไม่มีเสียง",
+        connecting: "กำลังเชื่อมต่อ…",
+        pin: "ป้อนรหัสบนทีวี",
+        pair: "จับคู่",
+        streaming: "กำลังสะท้อนหน้าจอ",
+        stop: "หยุด",
+        busy: "แท็บอื่นกำลังสะท้อนหน้าจอ",
+        unavailable: "เปิดหน้าจอหลักพร้อมสิทธิ์ควบคุม",
+        format: "ใช้ H.264 แบบ 8 บิต 4:2:0 และแถบเดียว",
+        changed: "ความละเอียดเปลี่ยนไป โปรดเริ่มใหม่",
+        failed: "เชื่อมต่อไม่สำเร็จ ตรวจสอบทีวีแล้วลองอีกครั้ง",
+    },
     selkiesLogoAlt: "โลโก้ Selkies",
     toggleThemeTitle: "สลับธีม",
     fullscreenTitle: "เข้าสู่โหมดเต็มหน้าจอ",
@@ -7104,6 +7342,20 @@ const th: Dictionary = {
 };
 
 const fil: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "I-mirror ang screen nang walang tunog",
+        connecting: "Kumokonekta…",
+        pin: "Ilagay ang code sa TV",
+        pair: "Ipares",
+        streaming: "Nagmi-mirror ng screen",
+        stop: "Ihinto",
+        busy: "May ibang tab na nagmi-mirror.",
+        unavailable: "Buksan ang pangunahing screen na may kontrol.",
+        format: "Gamitin ang H.264, 8-bit 4:2:0 at isang strip.",
+        changed: "Nagbago ang resolution. Simulan muli.",
+        failed: "Hindi makakonekta. Tingnan ang TV at subukang muli.",
+    },
     selkiesLogoAlt: "Logo ng Selkies",
     toggleThemeTitle: "I-toggle ang Tema",
     fullscreenTitle: "Pumasok sa Fullscreen",
@@ -7521,6 +7773,20 @@ const fil: Dictionary = {
 };
 
 const da: Dictionary = {
+    airplay: {
+        title: "AirPlay",
+        idle: "Dubler skærmen uden lyd",
+        connecting: "Opretter forbindelse…",
+        pin: "Indtast koden fra tv’et",
+        pair: "Dan par",
+        streaming: "Dublerer skærmen",
+        stop: "Stop",
+        busy: "En anden fane deler skærmen.",
+        unavailable: "Åbn hovedskærmen med kontrol.",
+        format: "Brug H.264 med 8 bit, 4:2:0 og en enkelt stribe.",
+        changed: "Opløsningen er ændret. Start igen.",
+        failed: "Forbindelsen mislykkedes. Tjek tv’et, og prøv igen.",
+    },
     selkiesLogoAlt: "Selkies-logo",
     toggleThemeTitle: "Skift tema",
     fullscreenTitle: "Start Fuldskærm",

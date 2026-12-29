@@ -73,6 +73,20 @@ pub static DEFINITIONS: &[SettingDef] = &[
         client_excluded: true,
     },
     SettingDef {
+        name: "airplay_targets",
+        kind: Kind::Str,
+        default: "",
+        help: "AirPlay video receivers available to the primary display controller, as comma-separated label=private-IPv4[:port] pairs. The port defaults to 7000. Empty disables mirroring. Requires single-stripe 8-bit H.264 in 4:2:0 and an on-screen pairing code.",
+        env_vars: &[],
+        allowed: &[],
+        value_range: None,
+        min: None,
+        max: None,
+        default_value: None,
+        sensitive: false,
+        client_excluded: true,
+    },
+    SettingDef {
         name: "web_root",
         kind: Kind::Str,
         default: "",
@@ -2717,6 +2731,10 @@ impl Settings {
 
     pub fn web_root(&self) -> &str {
         self.str_value("web_root")
+    }
+
+    pub fn airplay_targets(&self) -> &str {
+        self.str_value("airplay_targets")
     }
 
     pub fn audio_enabled(&self) -> BoolSetting {

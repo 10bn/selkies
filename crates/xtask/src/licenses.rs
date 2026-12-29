@@ -214,6 +214,11 @@ const ROLES: &[Role] = &[
         notes: "",
     },
     Role {
+        crates: &["tvpipe"],
+        how: "AirPlay video mirroring",
+        notes: "AirPlay transport only, using the existing H.264 encoder",
+    },
+    Role {
         crates: &[
             "axum",
             "tokio-websockets",

@@ -129,6 +129,8 @@ pub trait EngineHost: Send + Sync + 'static {
     }
     /// A peer's input channel opened: greet it on its channel.
     fn data_open(&self, _peer: &str, _channel: &ChannelTx) {}
+    /// AirPlay control goes only to the requesting controller's channel.
+    fn airplay(&self, _peer: &str, _channel: &ChannelTx, _action: &str) {}
     /// A message past the channel's gates, for the input dialect.
     async fn data_message(&self, _msg: String, _display: &str, _peer: &str) {}
     /// A peer deregistered: what it held is released.
@@ -1523,6 +1525,16 @@ impl RtcEngine {
             return;
         }
         let host = self.host();
+        if let Some(action) = msg.strip_prefix("_airplay,") {
+            if client_type == ClientType::Controller
+                && display == "primary"
+                && matches!(kind, ChannelKind::Input)
+                && let Some(channel) = channel
+            {
+                host.airplay(peer_id, &channel, action);
+            }
+            return;
+        }
         if let Some(wanted) = stats_request(&msg) {
             if client_type == ClientType::Controller {
                 let opened = {

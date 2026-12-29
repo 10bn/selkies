@@ -484,6 +484,13 @@ impl Connection {
         if !say(&self.client, settings_message.to_string()).await {
             return self.handshake_failed();
         }
+        if service.holds_full_control(&self.client)
+            && let Some(data) = service.airplay.menu()
+        {
+            self.client.fire(Frame::text(
+                json!({"type":"airplay", "data":data}).to_string(),
+            ));
+        }
         if !perms.is_viewer() {
             for (name, size) in service.deps.supervisor.pending_print_documents() {
                 let message = json!({"type": "print_document", "name": name, "size_bytes": size});
@@ -591,6 +598,38 @@ impl Connection {
         if message == "_pad,1" {
             // The page drops `0x07` padding unread: its stream may be padded.
             self.client.set_pad();
+            return Flow::Continue(());
+        }
+        // Consume pairing messages before the generic rejected-input log.
+        if let Some(action) = message.strip_prefix("_airplay,") {
+            let service = &self.service;
+            let client = self.client.clone();
+            let id = client.id;
+            if service.holds_full_control(&client) {
+                let server = Arc::downgrade(service);
+                let page = client.clone();
+                let capture = Box::new(move || {
+                    let service = server.upgrade()?;
+                    if !service.holds_full_control(&page) {
+                        return None;
+                    }
+                    let reg = service.reg.lock();
+                    reg.captures
+                        .get(PRIMARY_DISPLAY)
+                        .filter(|_| reg.owns(id, PRIMARY_DISPLAY))
+                        .cloned()
+                });
+                service.airplay.command(
+                    &id.to_string(),
+                    action,
+                    capture,
+                    Arc::new(move |data| {
+                        client.fire(Frame::text(
+                            json!({"type":"airplay","data":data}).to_string(),
+                        ));
+                    }),
+                );
+            }
             return Flow::Continue(());
         }
         if let Some(n) = message.strip_prefix("_sent,") {
@@ -1376,6 +1415,7 @@ impl Connection {
         let id = self.client.id;
         let perms = self.client.perms();
         debug!(target: "ws", "Cleaning up Data WS handler for {} (Display ID: {:?})...", self.client.remote, self.display_id);
+        service.airplay.stop(&id.to_string());
         service.cancel_deferred_rejoin(id);
         let (relays, had_own_audio, owned_display) = {
             let mut reg = service.reg.lock();
