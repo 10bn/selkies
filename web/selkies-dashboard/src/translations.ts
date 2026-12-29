@@ -17,11 +17,11 @@ export type Dictionary = { [key: string]: string | string[] | Dictionary };
 const en: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "Mirror screen without sound",
+        idle: "Mirror screen without sound. Mirroring continues after you close the tab.",
         connecting: "Connecting…",
         pin: "Enter the code on the TV",
         pair: "Pair",
-        streaming: "Mirroring screen",
+        streaming: "Mirroring screen. Mirroring continues after you close the tab.",
         stop: "Stop",
         busy: "Another page is mirroring.",
         unavailable: "Open the primary display with control.",
@@ -448,11 +448,11 @@ const en: Dictionary = {
 const es: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "Duplicar pantalla sin sonido",
+        idle: "Duplicar pantalla sin sonido. La duplicación continúa al cerrar la pestaña.",
         connecting: "Conectando…",
         pin: "Introduce el código del televisor",
         pair: "Enlazar",
-        streaming: "Duplicando pantalla",
+        streaming: "Duplicando pantalla. La duplicación continúa al cerrar la pestaña.",
         stop: "Detener",
         busy: "Otra pestaña está transmitiendo.",
         unavailable: "Abre la pantalla principal con control.",
@@ -879,11 +879,11 @@ const es: Dictionary = {
 const zh_cn: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "静音投屏",
+        idle: "静音投屏。关闭标签页后仍会继续投屏。",
         connecting: "正在连接…",
         pin: "输入电视上的代码",
         pair: "配对",
-        streaming: "正在投屏",
+        streaming: "正在投屏。关闭标签页后仍会继续投屏。",
         stop: "停止",
         busy: "其他页面正在投屏。",
         unavailable: "请打开主屏幕并获取控制权。",
@@ -1310,11 +1310,11 @@ const zh_cn: Dictionary = {
 const zh_tw: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "靜音鏡像輸出",
+        idle: "靜音鏡像輸出。關閉分頁後仍會繼續鏡像輸出。",
         connecting: "連線中…",
         pin: "輸入電視上的代碼",
         pair: "配對",
-        streaming: "正在鏡像輸出",
+        streaming: "正在鏡像輸出。關閉分頁後仍會繼續鏡像輸出。",
         stop: "停止",
         busy: "其他頁面正在鏡像輸出。",
         unavailable: "請開啟主螢幕並取得控制權。",
@@ -1741,11 +1741,11 @@ const zh_tw: Dictionary = {
 const hi: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "बिना आवाज़ स्क्रीन दिखाएँ",
+        idle: "बिना आवाज़ स्क्रीन दिखाएँ टैब बंद करने के बाद भी स्क्रीन दिखती रहेगी।",
         connecting: "कनेक्ट हो रहा है…",
         pin: "टीवी पर दिख रहा कोड डालें",
         pair: "पेयर करें",
-        streaming: "स्क्रीन दिखाई जा रही है",
+        streaming: "स्क्रीन दिखाई जा रही है टैब बंद करने के बाद भी स्क्रीन दिखती रहेगी।",
         stop: "रोकें",
         busy: "दूसरा टैब स्क्रीन दिखा रहा है।",
         unavailable: "मुख्य स्क्रीन नियंत्रण के साथ खोलें।",
@@ -2172,11 +2172,11 @@ const hi: Dictionary = {
 const pt: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "Espelhar tela sem áudio",
+        idle: "Espelhar tela sem áudio. O espelhamento continua após fechar a aba.",
         connecting: "Conectando…",
         pin: "Digite o código da TV",
         pair: "Emparelhar",
-        streaming: "Espelhando tela",
+        streaming: "Espelhando tela. O espelhamento continua após fechar a aba.",
         stop: "Parar",
         busy: "Outra aba está transmitindo.",
         unavailable: "Abra a tela principal com controle.",
@@ -2603,11 +2603,11 @@ const pt: Dictionary = {
 const fr: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "Recopier l’écran sans le son",
+        idle: "Recopier l’écran sans le son. La recopie continue après la fermeture de l’onglet.",
         connecting: "Connexion en cours…",
         pin: "Saisir le code du téléviseur",
         pair: "Jumeler",
-        streaming: "Recopie de l’écran en cours",
+        streaming: "Recopie de l’écran en cours. La recopie continue après la fermeture de l’onglet.",
         stop: "Arrêter",
         busy: "Un autre onglet diffuse déjà.",
         unavailable: "Ouvrez l’écran principal avec le contrôle.",
@@ -3034,11 +3034,11 @@ const fr: Dictionary = {
 const ru: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "Повтор экрана без звука",
+        idle: "Повтор экрана без звука. Трансляция продолжится после закрытия вкладки.",
         connecting: "Подключение…",
         pin: "Введите код с телевизора",
         pair: "Создать пару",
-        streaming: "Трансляция экрана",
+        streaming: "Трансляция экрана. Трансляция продолжится после закрытия вкладки.",
         stop: "Остановить",
         busy: "Трансляция уже идёт в другой вкладке.",
         unavailable: "Откройте основной экран с правом управления.",
@@ -3465,11 +3465,11 @@ const ru: Dictionary = {
 const de: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "Bildschirm ohne Ton spiegeln",
+        idle: "Bildschirm ohne Ton spiegeln. Die Übertragung läuft nach dem Schließen des Tabs weiter.",
         connecting: "Verbindung wird hergestellt…",
         pin: "Code vom Fernseher eingeben",
         pair: "Koppeln",
-        streaming: "Bildschirm wird gespiegelt",
+        streaming: "Bildschirm wird gespiegelt. Die Übertragung läuft nach dem Schließen des Tabs weiter.",
         stop: "Beenden",
         busy: "Ein anderer Tab überträgt bereits.",
         unavailable: "Öffne den Hauptbildschirm mit Steuerungsrechten.",
@@ -3896,11 +3896,11 @@ const de: Dictionary = {
 const tr: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "Ekranı sessiz yansıt",
+        idle: "Ekranı sessiz yansıt. Sekmeyi kapattığınızda yansıtma devam eder.",
         connecting: "Bağlanıyor…",
         pin: "TV’deki kodu girin",
         pair: "Eşleştir",
-        streaming: "Ekran yansıtılıyor",
+        streaming: "Ekran yansıtılıyor. Sekmeyi kapattığınızda yansıtma devam eder.",
         stop: "Durdur",
         busy: "Başka bir sekme yansıtıyor.",
         unavailable: "Ana ekranı denetim yetkisiyle açın.",
@@ -4327,11 +4327,11 @@ const tr: Dictionary = {
 const it: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "Duplica schermo senza audio",
+        idle: "Duplica schermo senza audio. La duplicazione continua anche dopo aver chiuso la scheda.",
         connecting: "Connessione in corso…",
         pin: "Inserisci il codice sulla TV",
         pair: "Abbina",
-        streaming: "Duplicazione in corso",
+        streaming: "Duplicazione in corso. La duplicazione continua anche dopo aver chiuso la scheda.",
         stop: "Interrompi",
         busy: "Un’altra scheda sta trasmettendo.",
         unavailable: "Apri lo schermo principale con controllo.",
@@ -4758,11 +4758,11 @@ const it: Dictionary = {
 const nl: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "Scherm delen zonder geluid",
+        idle: "Scherm delen zonder geluid. Het delen gaat door als je het tabblad sluit.",
         connecting: "Verbinden…",
         pin: "Voer de code op de tv in",
         pair: "Koppelen",
-        streaming: "Scherm wordt gedeeld",
+        streaming: "Scherm wordt gedeeld. Het delen gaat door als je het tabblad sluit.",
         stop: "Stoppen",
         busy: "Een ander tabblad deelt het scherm.",
         unavailable: "Open het hoofdscherm met bediening.",
@@ -5189,11 +5189,11 @@ const nl: Dictionary = {
 const ar: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "عرض الشاشة بلا صوت",
+        idle: "عرض الشاشة بلا صوت. يستمر العرض بعد إغلاق علامة التبويب.",
         connecting: "جارٍ الاتصال…",
         pin: "أدخل الرمز الظاهر على التلفاز",
         pair: "إقران",
-        streaming: "جارٍ عرض الشاشة",
+        streaming: "جارٍ عرض الشاشة. يستمر العرض بعد إغلاق علامة التبويب.",
         stop: "إيقاف",
         busy: "تعرض علامة تبويب أخرى الشاشة.",
         unavailable: "افتح الشاشة الرئيسية مع صلاحية التحكم.",
@@ -5620,11 +5620,11 @@ const ar: Dictionary = {
 const ko: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "소리 없이 화면 미러링",
+        idle: "소리 없이 화면 미러링. 탭을 닫아도 미러링이 계속됩니다.",
         connecting: "연결 중…",
         pin: "TV에 표시된 코드 입력",
         pair: "페어링",
-        streaming: "화면 미러링 중",
+        streaming: "화면 미러링 중. 탭을 닫아도 미러링이 계속됩니다.",
         stop: "중지",
         busy: "다른 탭에서 미러링 중입니다.",
         unavailable: "제어 권한으로 주 화면을 여세요.",
@@ -6051,11 +6051,11 @@ const ko: Dictionary = {
 const ja: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "音声なしで画面をミラーリング",
+        idle: "音声なしで画面をミラーリング。タブを閉じてもミラーリングは続きます。",
         connecting: "接続中…",
         pin: "テレビに表示されたコードを入力",
         pair: "ペアリング",
-        streaming: "ミラーリング中",
+        streaming: "ミラーリング中。タブを閉じてもミラーリングは続きます。",
         stop: "停止",
         busy: "別のタブでミラーリング中です。",
         unavailable: "操作権限のあるメイン画面を開いてください。",
@@ -6482,11 +6482,11 @@ const ja: Dictionary = {
 const vi: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "Phản chiếu màn hình không tiếng",
+        idle: "Phản chiếu màn hình không tiếng. Màn hình vẫn được phản chiếu sau khi đóng thẻ.",
         connecting: "Đang kết nối…",
         pin: "Nhập mã trên TV",
         pair: "Ghép đôi",
-        streaming: "Đang phản chiếu màn hình",
+        streaming: "Đang phản chiếu màn hình. Màn hình vẫn được phản chiếu sau khi đóng thẻ.",
         stop: "Dừng",
         busy: "Một thẻ khác đang phát.",
         unavailable: "Mở màn hình chính với quyền điều khiển.",
@@ -6913,11 +6913,11 @@ const vi: Dictionary = {
 const th: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "สะท้อนหน้าจอโดยไม่มีเสียง",
+        idle: "สะท้อนหน้าจอโดยไม่มีเสียง การสะท้อนหน้าจอจะดำเนินต่อหลังปิดแท็บ",
         connecting: "กำลังเชื่อมต่อ…",
         pin: "ป้อนรหัสบนทีวี",
         pair: "จับคู่",
-        streaming: "กำลังสะท้อนหน้าจอ",
+        streaming: "กำลังสะท้อนหน้าจอ การสะท้อนหน้าจอจะดำเนินต่อหลังปิดแท็บ",
         stop: "หยุด",
         busy: "แท็บอื่นกำลังสะท้อนหน้าจอ",
         unavailable: "เปิดหน้าจอหลักพร้อมสิทธิ์ควบคุม",
@@ -7344,11 +7344,11 @@ const th: Dictionary = {
 const fil: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "I-mirror ang screen nang walang tunog",
+        idle: "I-mirror ang screen nang walang tunog. Magpapatuloy ang pag-mirror kahit isara ang tab.",
         connecting: "Kumokonekta…",
         pin: "Ilagay ang code sa TV",
         pair: "Ipares",
-        streaming: "Nagmi-mirror ng screen",
+        streaming: "Nagmi-mirror ng screen. Magpapatuloy ang pag-mirror kahit isara ang tab.",
         stop: "Ihinto",
         busy: "May ibang tab na nagmi-mirror.",
         unavailable: "Buksan ang pangunahing screen na may kontrol.",
@@ -7775,11 +7775,11 @@ const fil: Dictionary = {
 const da: Dictionary = {
     airplay: {
         title: "AirPlay",
-        idle: "Dubler skærmen uden lyd",
+        idle: "Dubler skærmen uden lyd. Skærmdubleringen fortsætter, når du lukker fanen.",
         connecting: "Opretter forbindelse…",
         pin: "Indtast koden fra tv’et",
         pair: "Dan par",
-        streaming: "Dublerer skærmen",
+        streaming: "Dublerer skærmen. Skærmdubleringen fortsætter, når du lukker fanen.",
         stop: "Stop",
         busy: "En anden fane deler skærmen.",
         unavailable: "Åbn hovedskærmen med kontrol.",

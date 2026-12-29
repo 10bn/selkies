@@ -603,30 +603,34 @@ impl Connection {
         // Consume pairing messages before the generic rejected-input log.
         if let Some(action) = message.strip_prefix("_airplay,") {
             let service = &self.service;
-            let client = self.client.clone();
-            let id = client.id;
-            if service.holds_full_control(&client) {
+            let id = self.client.id;
+            if service.holds_full_control(&self.client)
+                && (action != "stop" || self.display_id.as_deref() == Some(PRIMARY_DISPLAY))
+            {
                 let server = Arc::downgrade(service);
-                let page = client.clone();
-                let capture = Box::new(move || {
+                let token = self.client.token();
+                let capture = Box::new(move |live: bool| {
                     let service = server.upgrade()?;
-                    if !service.holds_full_control(&page) {
+                    if !crate::airplay::authorized(service.deps.tokens.as_ref(), token.as_deref()) {
                         return None;
                     }
                     let reg = service.reg.lock();
-                    reg.captures
-                        .get(PRIMARY_DISPLAY)
-                        .filter(|_| reg.owns(id, PRIMARY_DISPLAY))
-                        .cloned()
+                    if !live && (!reg.owns(id, PRIMARY_DISPLAY) || !reg.clients.contains_key(&id)) {
+                        return None;
+                    }
+                    reg.captures.get(PRIMARY_DISPLAY).cloned()
                 });
+                let page = Arc::downgrade(&self.client);
                 service.airplay.command(
                     &id.to_string(),
                     action,
                     capture,
                     Arc::new(move |data| {
-                        client.fire(Frame::text(
-                            json!({"type":"airplay","data":data}).to_string(),
-                        ));
+                        if let Some(client) = page.upgrade() {
+                            client.fire(Frame::text(
+                                json!({"type":"airplay","data":data}).to_string(),
+                            ));
+                        }
                     }),
                 );
             }
@@ -1259,11 +1263,12 @@ impl Connection {
                 service.cancel_deferred_rejoin(id);
                 let remaining = if display_id == PRIMARY_DISPLAY {
                     service.reg.lock().active_primary_consumers(Some(id)).len()
+                        + usize::from(service.airplay.consumer().is_some())
                 } else {
                     0
                 };
                 if remaining > 0 {
-                    info!(target: "ws", "STOP_VIDEO for 'primary' with {remaining} shared viewer(s) attached: pausing the controller, keeping the capture.");
+                    info!(target: "ws", "STOP_VIDEO for 'primary' with {remaining} other consumer(s) attached: pausing the controller, keeping the capture.");
                     service.reg.lock().video_paused.insert(id);
                 } else {
                     info!(target: "ws", "Received STOP_VIDEO for '{display_id}'. Stopping stream.");
@@ -1415,7 +1420,7 @@ impl Connection {
         let id = self.client.id;
         let perms = self.client.perms();
         debug!(target: "ws", "Cleaning up Data WS handler for {} (Display ID: {:?})...", self.client.remote, self.display_id);
-        service.airplay.stop(&id.to_string());
+        service.airplay.disconnected(&id.to_string());
         service.cancel_deferred_rejoin(id);
         let (relays, had_own_audio, owned_display) = {
             let mut reg = service.reg.lock();
@@ -1577,6 +1582,27 @@ pub(crate) async fn teardown_if_unclaimed(
     }
     if held && let Some(input) = service.input() {
         input.release_held_input().await;
+    }
+    // Only the video display stays warm. A departed page has no input,
+    // microphone, or sound, and another page may claim the display at once.
+    if display_id == PRIMARY_DISPLAY
+        && let Some(tv) = service.airplay.consumer()
+    {
+        if service.reg.lock().clients.is_empty() {
+            service.stop_stats_collectors().await;
+            service.deps.audio.stop().await;
+        }
+        let reclaimed = service.primary_claimed.notified();
+        if claimed(&service) {
+            return;
+        }
+        tokio::select! {
+            _ = tv.cancelled() => {}
+            _ = reclaimed => return,
+        }
+        if claimed(&service) {
+            return;
+        }
     }
     service.st.lock().displays.remove(&display_id);
     {

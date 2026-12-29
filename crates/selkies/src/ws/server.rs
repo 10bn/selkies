@@ -38,7 +38,7 @@ use pixelflux::encoders::Codec;
 use pixelflux::sink::{CursorImage, CursorSink};
 use serde_json::{Map, Value as Json, json};
 use tokio::runtime::Handle;
-use tokio::sync::{broadcast, watch};
+use tokio::sync::{Notify, broadcast, watch};
 
 use crate::capture::{FrameBatch, frame_bytes};
 use crate::clipboard::outbound::ClipboardHost;
@@ -133,6 +133,8 @@ impl Drop for StreamSendGuard<'_> {
 /// The WebSockets data plane; see the module docs. Hold it in the `Arc` `new` returns.
 pub struct WsService {
     pub(crate) airplay: Arc<crate::airplay::AirPlay>,
+    /// A page reclaimed the output held for a receiver. Retire the old cleanup task.
+    pub(crate) primary_claimed: Notify,
     pub(crate) deps: WsDeps,
     input: RwLock<Option<Arc<dyn Input>>>,
     pub(crate) timings: Timings,
@@ -164,8 +166,16 @@ impl WsService {
     /// A service with its periods given.
     pub fn with_timings(deps: WsDeps, timings: Timings) -> Arc<WsService> {
         let (settings_received, _) = watch::channel(false);
-        Arc::new_cyclic(|me| WsService {
-            airplay: crate::airplay::AirPlay::new(settings().airplay_targets()),
+        Arc::new_cyclic(|me: &Weak<WsService>| WsService {
+            airplay: crate::airplay::AirPlay::configured({
+                let server = me.clone();
+                move |menu| {
+                    if let Some(service) = server.upgrade() {
+                        service.airplay_changed(menu);
+                    }
+                }
+            }),
+            primary_claimed: Notify::new(),
             deps,
             input: RwLock::new(None),
             timings,
@@ -310,6 +320,23 @@ impl WsService {
         reg.audio_listeners(None)
             .into_iter()
             .any(|c| reg.hears_audio(c))
+    }
+
+    /// Only confirmed mirrors and their end are public to full controllers.
+    /// A page paused while the TV was its last consumer needs a fresh idle check.
+    fn airplay_changed(self: Arc<Self>, menu: Json) {
+        let ended = menu["state"] == "idle";
+        let message = json!({"type":"airplay", "data":menu}).to_string();
+        for client in self.clients() {
+            if self.holds_full_control(&client) {
+                client.fire(Frame::text(message.clone()));
+            }
+        }
+        if ended {
+            tokio::spawn(async move {
+                self.stop_primary_if_unconsumed("AirPlay ended.").await;
+            });
+        }
     }
 
     pub(crate) fn report_presence(&self) {
@@ -630,6 +657,9 @@ impl WsService {
             .lock()
             .owners
             .insert(display_id.to_string(), client);
+        if display_id == PRIMARY_DISPLAY {
+            self.primary_claimed.notify_waiters();
+        }
         self.apply_decode_pace(display_id, None);
         if let Some(link) = self.link(display_id) {
             link.lock().seat(now());
@@ -2513,7 +2543,9 @@ impl WsService {
         if display_id == PRIMARY_DISPLAY {
             let mut reg = self.reg.lock();
             reg.video_paused.insert(client);
-            if !reg.active_primary_consumers(Some(client)).is_empty() {
+            if self.airplay.consumer().is_some()
+                || !reg.active_primary_consumers(Some(client)).is_empty()
+            {
                 return true;
             }
         }
@@ -3635,7 +3667,7 @@ impl WsService {
     // ---- primary lifecycle -----------------------------------------------------------------------
 
     /// Stop the primary capture once nothing decodes it: the last unpaused consumer hid its tab
-    /// or disconnected; only a pending reconnect grace keeps the capture warm.
+    /// or disconnected. A receiver and a pending reconnect each keep the capture warm.
     pub(crate) async fn stop_primary_if_unconsumed(&self, reason: &str) {
         let consumers = {
             let reg = self.reg.lock();
@@ -3648,7 +3680,7 @@ impl WsService {
                 .is_some_and(|o| !reg.clients.contains_key(o));
             !reg.active_primary_consumers(None).is_empty() || pending_grace
         };
-        if consumers {
+        if consumers || self.airplay.consumer().is_some() {
             return;
         }
         info!(target: "ws", "{reason} Stopping the 'primary' capture.");
@@ -4473,6 +4505,7 @@ impl WsService {
             return;
         }
         debug!(target: "ws", "Transport shutdown initiated...");
+        self.airplay.shutdown();
         let port: Arc<dyn DemandTransport> = self.arc();
         self.deps.webcam.demand_detach(&port);
         let clients = self.clients();

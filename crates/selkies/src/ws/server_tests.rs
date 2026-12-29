@@ -904,6 +904,60 @@ async fn the_reconnect_grace_holds_the_display_then_tears_it_down() {
 }
 
 #[tokio::test]
+async fn an_airplay_receiver_keeps_video_alone_and_a_new_controller_can_stop_it() {
+    let rig = Rig::new();
+    let mut owner = rig.owner("original").await;
+    settle().await;
+    let capture = rig.primary_capture();
+    let starts = capture.count("start");
+    let tv = rig.service.airplay.test_mirror(&owner.id().to_string());
+    *rig.audio.capturing.lock() = true;
+    owner.client().set_closed(Some(1000));
+    owner.conn.teardown().await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(!tv.is_cancelled());
+    assert!(capture.is_capturing_now());
+    assert!(!*rig.audio.capturing.lock());
+    assert_eq!(*rig.input.released.lock(), 1);
+    let mut viewer = rig.viewer().await;
+    viewer.say("_airplay,stop").await;
+    assert!(!tv.is_cancelled());
+    viewer.conn.teardown().await;
+    let mut back = rig.owner("returning").await;
+    assert_eq!(capture.count("start"), starts);
+    back.say("_airplay,stop").await;
+    assert!(tv.is_cancelled());
+    settle().await;
+    assert!(capture.is_capturing_now());
+    assert!(rig.service.reg.lock().owns(back.id(), PRIMARY_DISPLAY));
+    back.conn.teardown().await;
+}
+
+#[tokio::test]
+async fn a_tv_stopping_with_no_page_left_releases_the_display() {
+    let rig = Rig::new();
+    let mut owner = rig.owner("tab").await;
+    settle().await;
+    let tv = rig.service.airplay.test_mirror(&owner.id().to_string());
+    owner.say("STOP_VIDEO").await;
+    assert!(rig.primary_capture().is_capturing_now());
+    owner.client().set_closed(Some(1006));
+    owner.conn.teardown().await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(rig.primary_capture().is_capturing_now());
+    assert_eq!(*rig.input.released.lock(), 1);
+    tv.cancel();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while rig.primary_capture().is_capturing_now() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(!rig.service.st.lock().displays.contains_key(PRIMARY_DISPLAY));
+}
+
+#[tokio::test]
 async fn a_page_back_within_the_grace_claims_the_display_warm() {
     let rig = Rig::new();
     let mut owner = rig.owner("a").await;

@@ -177,7 +177,7 @@ pub(crate) struct State {
 
 /// The WebRTC service; see the module docs. Hold it in the `Arc` `new` returns.
 pub struct WebRtcService {
-    airplay: Arc<crate::airplay::AirPlay>,
+    pub(crate) airplay: Arc<crate::airplay::AirPlay>,
     pub(crate) me: Weak<WebRtcService>,
     pub(crate) deps: WebRtcDeps,
     pub(crate) timings: Timings,
@@ -229,7 +229,14 @@ impl WebRtcService {
         };
         let enable_binary_clipboard = settings().enable_binary_clipboard().on;
         let service = Arc::new_cyclic(|me: &Weak<WebRtcService>| WebRtcService {
-            airplay: crate::airplay::AirPlay::new(settings().airplay_targets()),
+            airplay: crate::airplay::AirPlay::configured({
+                let server = me.clone();
+                move |menu| {
+                    if let Some(service) = server.upgrade() {
+                        service.airplay_changed(menu);
+                    }
+                }
+            }),
             me: me.clone(),
             deps,
             timings,
@@ -890,6 +897,27 @@ impl WebRtcService {
             .broadcast("display_config_update", &self.display_config_payload());
     }
 
+    /// Update existing controllers as well as pages that reopen the dashboard.
+    /// No pairing challenge goes through this fan-out.
+    fn airplay_changed(self: Arc<Self>, menu: Json) {
+        let pages: Vec<_> = self
+            .engine
+            .peers
+            .lock()
+            .iter()
+            .filter(|(_, p)| p.display_id == "primary")
+            .filter_map(|(id, p)| Some((id.clone(), p.channel.clone()?)))
+            .collect();
+        for (id, channel) in pages {
+            if self.holds_full_control(&id) && channel.is_open() {
+                channel.send_typed("airplay", &menu);
+            }
+        }
+        if menu["state"] == "idle" {
+            tokio::spawn(async move { self.settle_primary_consumers().await });
+        }
+    }
+
     pub(crate) fn broadcast_server_settings(&self) {
         self.engine
             .broadcast("server_settings", &self.server_settings_payload("primary"));
@@ -1081,6 +1109,18 @@ impl WebRtcService {
         let grace = Duration::from_secs_f64(self.timings.reconnect_grace_s);
         st.stop_grace = Some(tokio::spawn(async move {
             tokio::time::sleep(grace).await;
+            if let Some(tv) = service.airplay.consumer() {
+                let has_page = service
+                    .engine
+                    .peers
+                    .lock()
+                    .iter()
+                    .any(|(_, p)| p.display_id == "primary");
+                if !has_page && let Some(pipeline) = service.pipeline("primary") {
+                    pipeline.pause_audio().await;
+                }
+                tv.cancelled().await;
+            }
             service.st.lock().stop_grace = None;
             if !service.consumer_flags("primary").is_empty() {
                 info!(target: "webrtc", "Primary reclaimed within the grace; capture kept.");
@@ -1099,7 +1139,7 @@ impl WebRtcService {
         }
     }
 
-    /// Each consumer's `(video_paused, audio_paused)`.
+    /// Each consumer's `(video_paused, audio_paused)`. An AirPlay receiver takes video alone.
     pub(crate) fn consumer_flags(&self, display: &str) -> Vec<(bool, bool)> {
         self.engine
             .peers
@@ -1107,6 +1147,10 @@ impl WebRtcService {
             .iter()
             .filter(|(_, p)| p.display_id == display)
             .map(|(_, p)| (p.video_paused, p.audio_paused))
+            .chain(
+                (display == "primary" && self.airplay.consumer().is_some())
+                    .then_some((false, true)),
+            )
             .collect()
     }
 
@@ -1504,6 +1548,7 @@ impl WebRtcService {
             }
             st.shutdown = true;
         }
+        self.airplay.shutdown();
         self.cancel_primary_stop_grace();
         for task in self.tasks.lock().drain(..) {
             task.abort();
@@ -1728,10 +1773,26 @@ impl EngineHost for WebRtcService {
         }
         let server = self.me.clone();
         let owner = peer.to_owned();
-        let input = channel.clone();
-        let source = Box::new(move || {
+        let token = self
+            .engine
+            .peers
+            .lock()
+            .get(peer)
+            .and_then(|p| p.client_token.clone());
+        let source = Box::new(move |live: bool| {
             let service = server.upgrade()?;
-            if !input.is_open() || !service.holds_full_control(&owner) || !service.peer_owns(&owner)
+            if !crate::airplay::authorized(service.deps.tokens.as_ref(), token.as_deref()) {
+                return None;
+            }
+            if !live
+                && (!service.peer_owns(&owner)
+                    || !service
+                        .engine
+                        .peers
+                        .lock()
+                        .get(&owner)
+                        .and_then(|p| p.channel.as_ref())
+                        .is_some_and(ChannelTx::is_open))
             {
                 return None;
             }
@@ -1803,7 +1864,7 @@ impl EngineHost for WebRtcService {
     }
 
     async fn peer_gone(&self, peer: &str, entry: &PeerSnapshot) {
-        self.airplay.stop(peer);
+        self.airplay.disconnected(peer);
         let tab = {
             let mut st = self.st.lock();
             let stale = clock::monotonic() - 3600.0;

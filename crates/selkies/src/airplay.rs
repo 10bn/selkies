@@ -10,8 +10,9 @@
 //! cursor through that channel can lag without slowing down the display. A gap
 //! invalidates predictions only for the TV, so it waits for an IDR to resume.
 //! The wire header describes the encoded pixels even on a scaled Wayland output.
-//! Only the requesting controller sees the pairing challenge. Each receiver's
-//! verified identity outlives the connection, but permission to mirror does not.
+//! A pairing challenge belongs to one page. Once the receiver is streaming,
+//! the mirror itself consumes the primary display until it stops. Its grant
+//! remains subject to the original controller's token and input authority.
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -29,7 +30,21 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use tvpipe::{Event, H264, Options, Pairing, PairingState, SessionState, Storage, Stream, Written};
 
-use crate::ws::host::CaptureHandle;
+use crate::ws::host::{CaptureHandle, Tokens};
+
+/// A detached mirror grants no input. Revoking the initiating controller's
+/// token or assigning input to someone else also withdraws the video grant.
+pub(crate) fn authorized(tokens: &dyn Tokens, token: Option<&str>) -> bool {
+    if !tokens.is_secure() {
+        return true;
+    }
+    token.is_some_and(|t| {
+        tokens
+            .lookup(t)
+            .is_some_and(|entry| entry.role == "controller")
+            && tokens.active_mk_token().is_none_or(|mk| mk == t)
+    })
+}
 
 /// Only numeric indices cross the page-to-server boundary. The operator controls
 /// the destinations even when a client edits its copy of the menu.
@@ -121,24 +136,34 @@ impl ReceiverPairing {
 /// The pending PIN sender exists only while a challenge is on the TV.
 struct Session {
     owner: String,
+    target: usize,
+    live: bool,
     cancel: CancellationToken,
     answer: Option<oneshot::Sender<String>>,
 }
 
-/// One mirror per service. A second page cannot answer, stop, or replace it.
+/// One mirror per service. Only a confirmed stream is visible to other controllers.
 pub(crate) struct AirPlay {
     targets: Vec<Target>,
     session: Mutex<Option<Session>>,
+    changed: Box<dyn Fn(Json) + Send + Sync>,
 }
 
-/// The transport resolves ownership on demand, including after a handoff.
-type Source = Box<dyn Fn() -> Option<Arc<dyn CaptureHandle>> + Send + Sync>;
+/// Before streaming the page must own the display. Once live, the service
+/// checks the grant and the same capture without keeping the socket alive.
+type Source = Box<dyn Fn(bool) -> Option<Arc<dyn CaptureHandle>> + Send + Sync>;
 
 /// Status replies use the requesting socket or peer's private control channel.
 type Reply = Arc<dyn Fn(Json) + Send + Sync>;
 
 impl AirPlay {
-    pub(crate) fn new(spec: &str) -> Arc<Self> {
+    /// Release the settings read guard before the service builds its other
+    /// fields. A queued settings writer can block even a second read.
+    pub(crate) fn configured(changed: impl Fn(Json) + Send + Sync + 'static) -> Arc<Self> {
+        Self::new(crate::settings::settings().airplay_targets(), changed)
+    }
+
+    fn new(spec: &str, changed: impl Fn(Json) + Send + Sync + 'static) -> Arc<Self> {
         let targets = spec
             .split(',')
             .filter_map(|entry| {
@@ -166,6 +191,7 @@ impl AirPlay {
         Arc::new(Self {
             targets,
             session: Mutex::new(None),
+            changed: Box::new(changed),
         })
     }
 
@@ -174,18 +200,78 @@ impl AirPlay {
             return None;
         }
         let labels: Vec<_> = self.targets.iter().map(|t| t.label.as_str()).collect();
+        if let Some(s) = self.session.lock().as_ref().filter(|s| s.live) {
+            return Some(
+                json!({"state":"streaming", "targets":labels, "active":self.targets[s.target].label}),
+            );
+        }
         Some(json!({"state":"idle", "targets":labels}))
     }
 
-    pub(crate) fn stop(&self, owner: &str) {
-        if let Some(s) = self.session.lock().as_mut().filter(|s| s.owner == owner) {
+    /// The display teardown waits on the receiver, even after its last page left.
+    pub(crate) fn consumer(&self) -> Option<CancellationToken> {
+        self.session
+            .lock()
+            .as_ref()
+            .filter(|s| s.live && !s.cancel.is_cancelled())
+            .map(|s| s.cancel.clone())
+    }
+
+    /// Only a receiver that reached Streaming can outlive the requesting page.
+    fn streaming(&self) -> bool {
+        {
+            let mut slot = self.session.lock();
+            let Some(s) = slot
+                .as_mut()
+                .filter(|s| !s.cancel.is_cancelled() && !s.live)
+            else {
+                return false;
+            };
+            s.live = true;
+        }
+        if let Some(menu) = self.menu() {
+            (self.changed)(menu);
+        }
+        true
+    }
+
+    /// Cancel an unfinished request, including its private PIN channel.
+    pub(crate) fn disconnected(&self, owner: &str) {
+        if let Some(s) = self
+            .session
+            .lock()
+            .as_mut()
+            .filter(|s| !s.live && s.owner == owner)
+        {
             s.cancel.cancel();
             s.answer.take();
         }
     }
 
-    /// The transport checks role and display ownership before supplying a source.
-    /// A stop is accepted after display handoff only from the original page.
+    pub(crate) fn shutdown(&self) {
+        if let Some(s) = self.session.lock().as_ref() {
+            s.cancel.cancel();
+        }
+    }
+
+    /// Wake deferred display cleanup on every exit, including a TV-side stop.
+    fn finished(&self, status: &str, reply: Option<Reply>) {
+        let Some(s) = self.session.lock().take() else {
+            return;
+        };
+        let stopped = s.cancel.is_cancelled();
+        s.cancel.cancel();
+        if s.live {
+            if let Some(menu) = self.menu() {
+                (self.changed)(menu);
+            }
+        } else if let Some(reply) = reply {
+            reply(json!({"state": if stopped { "idle" } else { status }}));
+        }
+    }
+
+    /// The transport checks full control. Only the requesting page can stop a
+    /// pending pair. A returning controller can stop an established mirror.
     pub(crate) fn command(
         self: &Arc<Self>,
         owner: &str,
@@ -194,11 +280,18 @@ impl AirPlay {
         reply: Reply,
     ) {
         if action == "stop" {
-            self.stop(owner);
+            if let Some(s) = self
+                .session
+                .lock()
+                .as_ref()
+                .filter(|s| s.live || s.owner == owner)
+            {
+                s.cancel.cancel();
+            }
             return;
         }
         if let Some(pin) = action.strip_prefix("pin,") {
-            if current().is_some()
+            if current(false).is_some()
                 && (4..=8).contains(&pin.len())
                 && pin.bytes().all(|c| c.is_ascii_digit())
                 && let Some(s) = self.session.lock().as_mut().filter(|s| s.owner == owner)
@@ -209,20 +302,25 @@ impl AirPlay {
             }
             return;
         }
-        let Some(target) = action
+        let Some((index, target)) = action
             .strip_prefix("start,")
             .and_then(|i| i.parse::<usize>().ok())
-            .and_then(|i| self.targets.get(i))
+            .and_then(|i| self.targets.get(i).map(|t| (i, t)))
         else {
             return;
         };
-        let Some(source) = current() else {
+        let Some(source) = current(false) else {
             reply(json!({"state":"unavailable"}));
             return;
         };
         let mut slot = self.session.lock();
         if let Some(active) = &*slot {
-            if active.owner != owner {
+            if active.live {
+                drop(slot);
+                if let Some(menu) = self.menu() {
+                    reply(menu);
+                }
+            } else if active.owner != owner {
                 reply(json!({"state":"busy"}));
             }
             return;
@@ -230,16 +328,19 @@ impl AirPlay {
         let cancel = CancellationToken::new();
         *slot = Some(Session {
             owner: owner.to_owned(),
+            target: index,
+            live: false,
             cancel: cancel.clone(),
             answer: None,
         });
         let (output, address) = (self.clone(), target.address);
         reply(json!({"state":"connecting", "active":target.label}));
         tokio::spawn(async move {
-            let status = output.run(source, current, address, &reply, &cancel).await;
-            let mut slot = output.session.lock();
-            slot.take();
-            reply(json!({"state": if cancel.is_cancelled() { "idle" } else { status }}));
+            let mut private = Some(reply);
+            let status = output
+                .run(source, current, address, &mut private, &cancel)
+                .await;
+            output.finished(status, private);
         });
     }
 
@@ -284,20 +385,24 @@ impl AirPlay {
     }
 
     /// Probe before contacting a TV. Only a fresh subscription opened after
-    /// pairing is allowed to deliver pictures. Both phases end on handoff.
+    /// pairing is allowed to deliver pictures. The original grant is checked throughout.
     async fn run(
         &self,
         source: Arc<dyn CaptureHandle>,
         current: Source,
         address: SocketAddrV4,
-        reply: &Reply,
+        private: &mut Option<Reply>,
         cancel: &CancellationToken,
     ) -> &'static str {
+        let permitted = || {
+            current(self.consumer().is_some()).is_some_and(|c| Arc::ptr_eq(&c, &source))
+                && source.is_capturing()
+        };
         let guard = async {
             let mut tick = tokio::time::interval(Duration::from_millis(200));
             loop {
                 tick.tick().await;
-                if !current().is_some_and(|c| Arc::ptr_eq(&c, &source)) || !source.is_capturing() {
+                if !permitted() {
                     return "unavailable";
                 }
             }
@@ -331,7 +436,7 @@ impl AirPlay {
                 if ask {
                     tokio::time::timeout(
                         Duration::from_secs(90),
-                        self.pair(address, &options, reply),
+                        self.pair(address, &options, private.as_ref().ok_or("unavailable")?),
                     )
                     .await
                     .map_err(|_| "failed")??;
@@ -363,14 +468,21 @@ impl AirPlay {
                 biased;
                 _ = cancel.cancelled() => "idle",
                 state = &mut guard => state,
-                state = forward(source.as_ref(), &mut stream, size, reply) => state,
+                state = forward(source.as_ref(), &mut stream, size, || {
+                    if !permitted() {
+                        cancel.cancel();
+                    } else if self.streaming() {
+                        // Release the initiating socket or WebRTC writer even on a long mirror.
+                        private.take();
+                    }
+                }) => state,
             };
             let _ = tokio::task::spawn_blocking(move || stream.stop()).await;
             match result {
                 // tvpipe's H.264 input requires a new stream for a new SPS.
                 // Keep the pairing, recheck control, and probe the new size.
                 "changed" => ask = false,
-                "pairing-required" if !paired_here => {
+                "pairing-required" if !paired_here && private.is_some() => {
                     // A reset TV must verify a new identity before replacing the old one.
                     saved.storage = Storage::memory();
                     ask = true;
@@ -378,10 +490,12 @@ impl AirPlay {
                 "pairing-required" => return "failed",
                 state => return state,
             }
-            if cancel.is_cancelled() || !current().is_some_and(|c| Arc::ptr_eq(&c, &source)) {
+            if cancel.is_cancelled() || !permitted() {
                 return "idle";
             }
-            reply(json!({"state":"connecting"}));
+            if let Some(reply) = private.as_ref() {
+                reply(json!({"state":"connecting"}));
+            }
         }
     }
 }
@@ -453,10 +567,10 @@ async fn forward(
     source: &dyn CaptureHandle,
     stream: &mut Stream,
     size: (u32, u32),
-    reply: &Reply,
+    streaming: impl FnOnce(),
 ) -> &'static str {
     let mut tick = tokio::time::interval(Duration::from_millis(100));
-    let mut live = false;
+    let mut started = Some(streaming);
     loop {
         tick.tick().await;
         let events = stream.poll_events();
@@ -477,12 +591,11 @@ async fn forward(
         tokio::select! {
             _ = tick.tick() => {
                 stream.poll_events();
-                if stream.state() == SessionState::Ended { return if live { "idle" } else { "failed" }; }
-                if !live && stream.state() == SessionState::Streaming {
-                    live = true;
-                    reply(json!({"state":"streaming"}));
+                if stream.state() == SessionState::Ended { return if started.is_none() { "idle" } else { "failed" }; }
+                if stream.state() == SessionState::Streaming && let Some(start) = started.take() {
+                    start();
                 }
-                if !live && stream.elapsed() > Duration::from_secs(30) { return "failed"; }
+                if started.is_some() && stream.elapsed() > Duration::from_secs(30) { return "failed"; }
                 if stream.take_keyframe_request() {
                     need_idr = true;
                     source.request_idr_frame();
@@ -522,6 +635,80 @@ mod tests {
     use crate::ws::testkit::FakeCapture;
     use pixelflux::encoders::codec::push_video_header;
     use pixelflux::sink::Reference;
+
+    impl AirPlay {
+        /// Stand in for a TV reaching Streaming without opening a network connection.
+        pub(crate) fn test_mirror(&self, owner: &str) -> CancellationToken {
+            let cancel = CancellationToken::new();
+            *self.session.lock() = Some(Session {
+                owner: owner.to_owned(),
+                target: 0,
+                live: false,
+                cancel: cancel.clone(),
+                answer: None,
+            });
+            assert!(self.streaming());
+            cancel
+        }
+    }
+
+    #[test]
+    fn only_a_live_mirror_survives_departure_and_returns_in_the_menu() {
+        let changes = Arc::new(Mutex::new(Vec::new()));
+        let received = changes.clone();
+        let output = AirPlay::new("Room=192.168.1.2", move |menu| received.lock().push(menu));
+        let grant = output.test_mirror("original");
+        output.disconnected("original");
+        assert!(!grant.is_cancelled());
+        let streaming = json!({"state":"streaming", "targets":["Room"], "active":"Room"});
+        assert_eq!(output.menu().unwrap(), streaming);
+        let reply: Reply = Arc::new(|_| panic!("no private reply to a departed page"));
+        output.command("returning", "stop", Box::new(|_| None), reply);
+        assert!(grant.is_cancelled());
+        output.finished("idle", None);
+        let idle = json!({"state":"idle", "targets":["Room"]});
+        assert_eq!(output.menu().unwrap(), idle);
+        assert_eq!(*changes.lock(), vec![streaming, idle]);
+        let (tx, mut rx) = oneshot::channel();
+        let pending = CancellationToken::new();
+        *output.session.lock() = Some(Session {
+            owner: "pending".into(),
+            target: 0,
+            live: false,
+            cancel: pending.clone(),
+            answer: Some(tx),
+        });
+        output.disconnected("pending");
+        assert!(!output.streaming());
+        assert!(pending.is_cancelled());
+        assert!(output.consumer().is_none());
+        assert_eq!(output.menu().unwrap()["state"], "idle");
+        assert_eq!(rx.try_recv(), Err(oneshot::error::TryRecvError::Closed));
+    }
+
+    #[test]
+    fn the_original_controller_must_still_be_authorized_after_departure() {
+        use crate::ws::host::TokenEntry;
+        use crate::ws::testkit::FakeTokens;
+        let tokens = FakeTokens::default();
+        assert!(authorized(&tokens, None));
+        *tokens.table.lock() = Some(vec![(
+            "a".into(),
+            TokenEntry {
+                role: "controller".into(),
+                slot: Json::Null,
+            },
+        )]);
+        assert!(authorized(&tokens, Some("a")));
+        assert!(!authorized(&tokens, None));
+        *tokens.mk.lock() = Some("b".into());
+        assert!(!authorized(&tokens, Some("a")));
+        *tokens.mk.lock() = None;
+        tokens.table.lock().as_mut().unwrap()[0].1.role = "viewer".into();
+        assert!(!authorized(&tokens, Some("a")));
+        *tokens.table.lock() = Some(vec![]);
+        assert!(!authorized(&tokens, Some("a")));
+    }
 
     #[test]
     fn only_a_saved_pairing_survives_reopening_the_same_receiver() {
@@ -596,10 +783,11 @@ mod tests {
 
     #[test]
     fn only_configured_private_receivers_appear_and_the_page_sees_only_names() {
-        assert!(AirPlay::new("").menu().is_none());
+        assert!(AirPlay::new("", |_| {}).menu().is_none());
         let output = AirPlay::new(
             "Room=192.168.1.9,Hall=10.1.1.2:53001,bad=example.com,=10.1.2.3,public=8.8.8.8,\
              local=127.0.0.1,meta=169.254.169.254,invalid=10.1.2.3:0",
+            |_| {},
         );
         assert_eq!(
             output.menu(),
@@ -682,24 +870,26 @@ mod tests {
 
     #[tokio::test]
     async fn a_challenge_takes_one_numeric_code_from_the_originating_controller() {
-        let output = AirPlay::new("Room=192.168.1.2");
+        let output = AirPlay::new("Room=192.168.1.2", |_| {});
         let cancel = CancellationToken::new();
         let (tx, mut rx) = oneshot::channel();
         *output.session.lock() = Some(Session {
             owner: "one".into(),
+            target: 0,
+            live: false,
             cancel: cancel.clone(),
             answer: Some(tx),
         });
         let capture = Arc::new(FakeCapture::default());
         let source = || -> Source {
             let handle = capture.clone();
-            Box::new(move || Some(handle.clone()))
+            Box::new(move |_| Some(handle.clone()))
         };
         let reply: Reply = Arc::new(|data| assert_eq!(data, json!({"state":"connecting"})));
         output.command("two", "stop", source(), reply.clone());
         assert!(!cancel.is_cancelled());
         output.command("two", "pin,4321", source(), reply.clone());
-        output.command("one", "pin,4321", Box::new(|| None), reply.clone());
+        output.command("one", "pin,4321", Box::new(|_| None), reply.clone());
         for malformed in ["pin,123", "pin,123456789", "pin,abcd", "pin,1234,5"] {
             output.command("one", malformed, source(), reply.clone());
         }
@@ -710,26 +900,31 @@ mod tests {
         output.command("one", "pin,0031", source(), reply.clone());
         assert_eq!(rx.await.unwrap(), "0031");
         assert!(output.session.lock().as_ref().unwrap().answer.is_none());
-        output.command("one", "stop", Box::new(|| None), reply);
+        output.command("one", "stop", Box::new(|_| None), reply);
         assert!(cancel.is_cancelled());
     }
 
     #[tokio::test]
     async fn losing_the_display_cancels_the_probe_without_contacting_a_receiver() {
-        let output = AirPlay::new("Room=192.168.1.2");
+        let output = AirPlay::new("Room=192.168.1.2", |_| {});
         let capture = Arc::new(FakeCapture::default());
         *capture.capturing.lock() = true;
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         let reply: Reply = Arc::new(move |data| tx.send(data).unwrap());
-        output.command("one", "start,192.168.1.2", Box::new(|| None), reply.clone());
+        output.command(
+            "one",
+            "start,192.168.1.2",
+            Box::new(|_| None),
+            reply.clone(),
+        );
         assert!(rx.try_recv().is_err());
-        output.command("one", "start,0", Box::new(|| None), reply.clone());
+        output.command("one", "start,0", Box::new(|_| None), reply.clone());
         assert_eq!(rx.recv().await.unwrap()["state"], "unavailable");
         let owner = Mutex::new(Some(capture));
         output.command(
             "one",
             "start,0",
-            Box::new(move || owner.lock().take().map(|c| -> Arc<dyn CaptureHandle> { c })),
+            Box::new(move |_| owner.lock().take().map(|c| -> Arc<dyn CaptureHandle> { c })),
             reply,
         );
         assert_eq!(rx.recv().await.unwrap()["state"], "connecting");

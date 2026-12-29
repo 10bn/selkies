@@ -113,10 +113,18 @@ Only enable it on a trusted, authenticated deployment with a secure connection t
    code shown on the TV the first time. Select the same TV to use it again,
    even after restarting Selkies. A TV that rejects the saved pairing prompts
    for a new code. Receivers that require a fixed password are unsupported.
-3. Choose **Stop** to disconnect. Closing the controlling page or losing
-   control ends the session. Switching tabs keeps the mirror running.
-   A size change on the same live capture reopens
-   the video stream with the new dimensions and the existing pairing.
+3. Wait until the dashboard reports that the screen is being mirrored.
+   You can now close the tab or browser. The server continues showing the
+   entire primary display, including changes made while you are away.
+   Closing the page during pairing or the initial connection cancels the request.
+4. To end the mirror, open the primary display with full control and choose
+   **AirPlay → Stop**. Any full controller can stop an established mirror.
+   Pausing the browser video leaves the TV running.
+
+A size change on the same live capture reopens the video stream with the
+existing pairing. Revoking the initiating controller's session token or
+input authority, losing the capture, or stopping Selkies ends the mirror.
+After restarting Selkies, select the receiver again to resume.
 
 All full controllers of this desktop can use the paired receiver. Selkies
 stores tvpipe credentials for each configured IP address and port in a

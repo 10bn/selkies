@@ -76,7 +76,7 @@ pub static DEFINITIONS: &[SettingDef] = &[
         name: "airplay_targets",
         kind: Kind::Str,
         default: "",
-        help: "AirPlay video receivers available to the primary display controller, as comma-separated label=private-IPv4[:port] pairs. The port defaults to 7000. Empty disables mirroring. Requires single-stripe 8-bit H.264 in 4:2:0. The first connection pairs with an on-screen code. Controllers of this desktop share the saved pairing for that receiver.",
+        help: "AirPlay video receivers available to the primary display controller, as comma-separated label=private-IPv4[:port] pairs. The port defaults to 7000. Empty disables mirroring. Requires single-stripe 8-bit H.264 in 4:2:0. The first connection pairs with an on-screen code. Controllers of this desktop share the saved pairing for that receiver. An active mirror continues after the browser closes. Reopen AirPlay with full control to stop it.",
         env_vars: &[],
         allowed: &[],
         value_range: None,

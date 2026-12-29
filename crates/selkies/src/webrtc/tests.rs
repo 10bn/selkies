@@ -1214,6 +1214,30 @@ async fn grace_a_reload_keeps_the_capture_and_a_departure_stops_it() {
 }
 
 #[tokio::test]
+async fn grace_an_airplay_receiver_keeps_only_the_screen_until_it_leaves() {
+    let rig = Rig::new((1920, 1080), quick());
+    rig.service.begin().await.unwrap();
+    let primary = rig.primary();
+    primary.running.store(true, Ordering::Relaxed);
+    primary.video.store(true, Ordering::Relaxed);
+    primary.audio.store(true, Ordering::Relaxed);
+    let tv = rig.service.airplay.test_mirror("original");
+    rig.service.schedule_primary_stop_grace();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(primary.is_running() && primary.video.load(Ordering::Relaxed));
+    assert!(!primary.audio.load(Ordering::Relaxed));
+    tv.cancel();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while primary.is_running() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    rig.service.shutdown().await;
+}
+
+#[tokio::test]
 async fn grace_a_secondarys_stop_is_immediate() {
     let rig = Rig::new((1920, 1080), quick());
     let secondary = FakePipeline::new(&rig.log, "display2", 1280, 720, Some((1280, 0)));
